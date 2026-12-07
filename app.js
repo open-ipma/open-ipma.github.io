@@ -430,9 +430,10 @@ function locate() {
 // Shows which commit GitHub Pages last deployed (from the public Actions API), and
 // offers a reload when the server has newer files than the copy this tab loaded.
 const REPO = "open-ipma/open-ipma.github.io";
+const ASSETS = ["index.html", "style.css", "app.js"];
 async function showVersion() {
   const el = $("#version");
-  if (!el || location.protocol !== "https:") return;
+  if (!el || (location.protocol !== "https:" && location.hostname !== "localhost")) return;
   const when = (d) => d.toLocaleString("en-GB", { timeZone: "Europe/Lisbon", dateStyle: "medium", timeStyle: "short" });
   const parts = [];
   try {
@@ -447,15 +448,28 @@ async function showVersion() {
     }
     if (run) parts.push(`Live version <a href="https://github.com/${REPO}/commit/${esc(run.sha)}"><code>${esc(run.sha.slice(0, 7))}</code></a>, deployed ${esc(when(new Date(run.at)))} (Lisbon time)`);
   } catch { /* GitHub API unreachable or rate-limited: fall back to the file date below */ }
+  // GitHub Pages lets browsers cache files for 10 minutes, so a tab (or the next page load)
+  // can mix old and new files. Compare each file's cached Last-Modified with the server's.
+  let stale = false;
   try {
-    const r = await fetch(`index.html`, { method: "HEAD", cache: "no-store" });
-    const served = new Date(r.headers.get("Last-Modified")), loaded = new Date(document.lastModified);
-    if (!parts.length && !isNaN(served)) parts.push(`Site updated ${esc(when(served))} (Lisbon time)`);
-    if (served - loaded > 60e3) parts.push(`a newer version is live: <a href="" id="reload">reload</a>`);
+    const lm = async (f, cache) => new Date((await fetch(f, { cache })).headers.get("Last-Modified"));
+    for (const f of ASSETS) {
+      const [served, cached] = await Promise.all([lm(f, "no-store"), lm(f, "force-cache")]);
+      if (!parts.length && f === "index.html" && !isNaN(served)) parts.push(`Site updated ${esc(when(served))} (Lisbon time)`);
+      if (served - cached > 1000) stale = true;
+    }
+    const doc = new Date(document.lastModified);
+    if (!isNaN(doc) && (await lm("index.html", "no-store")) - doc > 60e3) stale = true;
   } catch { /* offline */ }
+  if (stale) parts.push(`a newer version is live: <a href="" id="reload">reload</a>`);
   el.innerHTML = parts.join(" · ");
   const rl = $("#reload");
-  if (rl) rl.addEventListener("click", (e) => { e.preventDefault(); location.reload(); });
+  // Refresh the browser's cached copies first, so the reload really gets the new files.
+  if (rl) rl.addEventListener("click", async (e) => {
+    e.preventDefault();
+    await Promise.all(ASSETS.map((f) => fetch(f, { cache: "reload" }).catch(() => null)));
+    location.reload();
+  });
 }
 
 function fromHash() { return byId.get(Number(location.hash.slice(1))); }
