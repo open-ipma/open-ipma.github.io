@@ -255,7 +255,10 @@ function renderObs(loc, my, stations, obs) {
 
 function renderHours(loc, hours) {
   const tz = tzOf(loc);
-  const list = hours.slice(0, 48);
+  // 3-hour steps on IPMA's own 3-hour boundaries (00, 03, … UTC): hourly records carry the
+  // 3-hour precipitation probability only at those hours, and later records are 3-hourly anyway.
+  const start = Math.floor(Date.now() / 10800e3) * 10800e3, end = start + 48 * 3600e3;
+  const list = hours.filter((r) => { const t = utc(r.dataPrev); return t.getUTCHours() % 3 === 0 && t >= start && t < end; });
   let lastDay = null;
   $("#hours").innerHTML = list.map((r, i) => {
     const t = utc(r.dataPrev), day = ymd(t, tz);
@@ -263,7 +266,7 @@ function renderHours(loc, hours) {
     lastDay = day;
     const p = num(r.probabilidadePrecipita);
     return `<div class="hour${dayLabel ? " newday" : ""}${r.idPeriodo === 3 ? " three" : ""}">
-      <div class="h">${dayLabel ? `<b>${esc(dayLabel)}</b> ` : ""}${i === 0 ? "Now" : time(t, tz).slice(0, 2) + "h"}</div>
+      <div class="h">${dayLabel ? `<b>${esc(dayLabel)}</b> ` : ""}${time(t, tz).slice(0, 2) + "h"}</div>
       <div class="i" title="${esc(TYPES[r.idTipoTempo] || "")}">${icon(r.idTipoTempo, t, loc)}</div>
       <div class="t">${round(num(r.tMed))}°</div>
       <div class="p">${p == null ? "&nbsp;" : p >= 5 ? `💧${Math.round(p)}%` : "&nbsp;"}</div>
