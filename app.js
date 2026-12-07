@@ -385,7 +385,7 @@ function renderMap(loc, fc) {
     const shapes = MAP_SHAPES.filter((s) => s.f === fr).map((s) =>
       `<path d="${s.d}" class="lvl${lv[s.a] || 0}${s.a === here ? " here" : ""}"><title>${esc(areaName(s.a === "MAD" ? "MCS" : s.a).replace(/, south coast$/, ""))}${lv[s.a] ? ` · ${LEVEL[lv[s.a]]} warning` : ""}</title></path>`).join("");
     box.querySelector("svg").setAttribute("viewBox", `0 0 ${F.w} ${F.h}`);
-    box.querySelector(".shapes").innerHTML = shapes;
+    box.querySelector(".shapes").innerHTML = (fr === "main" ? `<path class="neigh" d="${MAP_NEIGHBOURS}"/>` : "") + shapes;
     box.querySelector(".pins").innerHTML = pins[fr].map(({ r, l, lat, lon, name }) => {
       const [x, y] = mapXY(fr, lat, lon), tmax = num(r.tMax), tmin = num(r.tMin);
       const tip = `${name}: ${TYPES[r.idWeatherType] || ""}, ${round(tmin)}° to ${round(tmax)}°`;
