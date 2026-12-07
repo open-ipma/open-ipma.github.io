@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open IPMA: notes on IPMA's weather API</title>
+<meta name="description" content="Unofficial notes on the JSON endpoints behind IPMA's (Portuguese weather service) forecasts, with a live example.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⛅</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Open IPMA</h1>
+  <p class="lead">Unofficial notes on the JSON endpoints behind the forecasts of
+  <a href="https://www.ipma.pt/">IPMA</a> (Instituto Português do Mar e da Atmosfera),
+  with a live example below. Not affiliated with IPMA.</p>
+</header>
+
+<main>
+<section id="demo">
+  <h2>Live forecast</h2>
+  <p>Fetched straight from <code>api.ipma.pt</code> by your browser (the API sends <code>Access-Control-Allow-Origin: *</code>).</p>
+  <form id="pick" autocomplete="off">
+    <label for="loc">Location</label>
+    <input id="loc" list="locs" placeholder="Loading locations…" disabled>
+    <datalist id="locs"></datalist>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="forecast"></div>
+</section>
+
+<section id="endpoints">
+  <h2>Endpoints</h2>
+  <p>All under <code>https://api.ipma.pt/</code>, plain GET, JSON. Checked on 2026-12-07.</p>
+
+  <h3>Forecasts</h3>
+  <table>
+    <thead><tr><th>Endpoint</th><th>What it returns</th></tr></thead>
+    <tbody>
+      <tr><td><code>public-data/forecast/locations.json</code></td><td>All 423 forecast locations, with <code>globalIdLocal</code>, name, coordinates, district and warning area.</td></tr>
+      <tr><td><code>public-data/forecast/aggregate/{globalIdLocal}.json</code></td><td>Full forecast for a location: daily, 3-hourly and hourly records in one array. Used by the ipma.pt forecast page.</td></tr>
+      <tr><td><code>app-data/locations-forecasts/{globalIdLocal}.json</code></td><td>Same content, used by the Meteo@IPMA mobile app. <a href="#app-vs-public">See below</a>.</td></tr>
+      <tr><td><code>open-data/distrits-islands.json</code></td><td>Smaller catalog: the 35 district capitals and islands of the official open-data API.</td></tr>
+      <tr><td><code>open-data/forecast/meteorology/cities/daily/{globalIdLocal}.json</code></td><td>Official open-data 5-day daily forecast (district capitals and islands only).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Observations, warnings and other data</h3>
+  <table>
+    <thead><tr><th>Endpoint</th><th>What it returns</th></tr></thead>
+    <tbody>
+      <tr><td><code>open-data/observation/meteorology/stations/stations.json</code></td><td>Weather station metadata (GeoJSON).</td></tr>
+      <tr><td><code>open-data/observation/meteorology/stations/observations.json</code></td><td>Hourly observations for all stations, last 24 h (about 1 MB).</td></tr>
+      <tr><td><code>public-data/warnings/warnings_www.json</code></td><td>Weather warnings as shown on ipma.pt.</td></tr>
+      <tr><td><code>open-data/forecast/warnings/warnings_www.json</code></td><td>Weather warnings, open-data variant.</td></tr>
+      <tr><td><code>open-data/forecast/meteorology/rcm/rcm-d0.json</code></td><td>Fire risk index (RCM) for today; <code>rcm-d1.json</code> for tomorrow.</td></tr>
+      <tr><td><code>app-data/nascerporsol.json</code></td><td>Sunrise and sunset times.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Code tables</h3>
+  <table>
+    <thead><tr><th>Endpoint</th><th>Maps</th></tr></thead>
+    <tbody>
+      <tr><td><code>open-data/weather-type-classe.json</code></td><td><code>idTipoTempo</code> to a description (PT and EN).</td></tr>
+      <tr><td><code>open-data/precipitation-classe.json</code></td><td>Precipitation intensity classes.</td></tr>
+      <tr><td><code>open-data/wind-speed-daily-classe.json</code></td><td><code>idFfxVento</code> to a wind-speed description.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="fields">
+  <h2>Forecast record fields</h2>
+  <p>The aggregate forecast is a flat array of records. <code>idPeriodo</code> tells them apart:
+  <code>24</code> is a daily record, <code>3</code> is 3-hourly, <code>1</code> is hourly.
+  Most numbers are sent as JSON strings, so parse them before doing maths.</p>
+  <table>
+    <thead><tr><th>Field</th><th>Meaning</th><th>In</th></tr></thead>
+    <tbody>
+      <tr><td><code>globalIdLocal</code></td><td>Location ID</td><td>all</td></tr>
+      <tr><td><code>idPeriodo</code></td><td>Period: 1, 3 or 24 hours</td><td>all</td></tr>
+      <tr><td><code>dataPrev</code></td><td>Valid time, UTC (daily records: <code>T00:00:00</code>)</td><td>all</td></tr>
+      <tr><td><code>dataUpdate</code></td><td>Issue time, UTC</td><td>all</td></tr>
+      <tr><td><code>idTipoTempo</code></td><td>Weather type code</td><td>all</td></tr>
+      <tr><td><code>probabilidadePrecipita</code></td><td>Precipitation probability, %. <code>-99.0</code> means unknown, not 0%.</td><td>all</td></tr>
+      <tr><td><code>ddVento</code></td><td>Wind direction it blows from (N, NE, …)</td><td>all</td></tr>
+      <tr><td><code>tMin</code>, <code>tMax</code></td><td>Minimum and maximum temperature, °C</td><td>daily</td></tr>
+      <tr><td><code>iUv</code></td><td>UV index</td><td>daily</td></tr>
+      <tr><td><code>idFfxVento</code></td><td>Wind-speed class</td><td>daily</td></tr>
+      <tr><td><code>tMed</code></td><td>Air temperature, °C</td><td>hourly, 3-hourly</td></tr>
+      <tr><td><code>hR</code></td><td>Relative humidity, %</td><td>hourly, 3-hourly</td></tr>
+      <tr><td><code>utci</code></td><td>Feels-like temperature (UTCI), °C</td><td>hourly, 3-hourly</td></tr>
+      <tr><td><code>ffVento</code></td><td>Wind speed, km/h</td><td>hourly, 3-hourly</td></tr>
+      <tr><td><code>tempAguaMar</code></td><td>Sea water temperature, °C</td><td>hourly, coastal</td></tr>
+      <tr><td><code>ondulacao</code>, <code>dirOndulacao</code>, <code>periodOndulacao</code></td><td>Swell height (m), direction, period (s)</td><td>hourly, coastal</td></tr>
+      <tr><td><code>periodoPico</code></td><td>Peak wave period, s</td><td>hourly, coastal</td></tr>
+      <tr><td><code>marTotal</code></td><td>Total sea height, m</td><td>hourly, coastal</td></tr>
+    </tbody>
+  </table>
+  <p class="note">The sea-field meanings are inferred from their Portuguese names and value ranges, not from IPMA documentation.</p>
+</section>
+
+<section id="app-vs-public">
+  <h2><code>app-data</code> vs <code>public-data</code></h2>
+  <p>On 2026-12-07 both forecast routes were fetched for all 423 locations:</p>
+  <ul>
+    <li><strong>Byte-identical content</strong> for every location, so the same parser works for both.</li>
+    <li><strong>Separate files on the server:</strong> different ETags, and <code>Last-Modified</code> times tens of seconds apart. Right after an update, one may briefly serve a newer forecast than the other.</li>
+    <li><strong>Use <code>public-data</code>.</strong> It's what the public website uses; <code>app-data</code> is an app backend path and could change without notice.</li>
+  </ul>
+</section>
+
+<section id="tips">
+  <h2>Tips</h2>
+  <ul>
+    <li>Forecasts are issued a couple of times a day. Check <code>dataUpdate</code> and cache; there's no need to poll often.</li>
+    <li>The server is occasionally slow or stalls. Always set a request timeout.</li>
+    <li>Times are UTC. Convert to <code>Europe/Lisbon</code> (or <code>Atlantic/Azores</code>) for display.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Data © <a href="https://www.ipma.pt/">IPMA</a>. See IPMA's
+  <a href="https://api.ipma.pt/">API page</a> for official documentation and terms.
+  This site is an unofficial community reference.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
