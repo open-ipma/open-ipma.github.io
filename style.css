@@ -111,18 +111,18 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
 
 @media (max-width: 560px) {
   h1 { font-size:1.5rem; }
-  /* Compact 10-day list: one short row per day (day, icon, rain/wind, min, max). */
-  .day { grid-template-columns:3.3rem 2rem 1fr auto; gap:.5rem; padding:.4rem 0; }
+  /* Compact 10-day list: one short row per day (day, icon, rain chance, min, range bar, max). */
+  .day { grid-template-columns:3.1rem 1.9rem 2.6rem 1fr; gap:.45rem; padding:.4rem 0; }
   .day .d { font-size:.9rem; }
   .day .d .muted { font-size:.75rem; }
   .day .i { font-size:1.4rem; }
   .day .desc { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-  .day .mob { display:flex; flex-direction:column; line-height:1.25; font-size:.78rem; min-width:0; white-space:nowrap; }
-  .day .mob .rain { color:#2f80c8; min-height:1.2em; }
-  .day .range { gap:.35rem; }
-  .day .range .bar { display:none; }
-  .day .range .lo, .day .range .hi { width:2rem; }
-  .day .range .hi { font-size:1.05rem; }
+  .day .mob { display:block; font-size:.78rem; white-space:nowrap; }
+  .day .mob .rain { color:#2f80c8; }
+  .day .mob .muted { display:none; }
+  .day .range { gap:.4rem; min-width:0; }
+  .day .range .lo, .day .range .hi { width:1.9rem; }
+  .day .range .hi { text-align:left; }
   .big-icon { font-size:3rem; }
   .big-temp { font-size:2.6rem; }
 }
