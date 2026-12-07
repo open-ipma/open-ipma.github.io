@@ -423,9 +423,42 @@ function locate() {
     { timeout: 15000, maximumAge: 10 * 60e3 });
 }
 
+// ---------- deployed version ----------
+// Shows which commit GitHub Pages last deployed (from the public Actions API), and
+// offers a reload when the server has newer files than the copy this tab loaded.
+const REPO = "open-ipma/open-ipma.github.io";
+async function showVersion() {
+  const el = $("#version");
+  if (!el || location.protocol !== "https:") return;
+  const when = (d) => d.toLocaleString("en-GB", { timeZone: "Europe/Lisbon", dateStyle: "medium", timeStyle: "short" });
+  const parts = [];
+  try {
+    let run = JSON.parse(sessionStorage.getItem("oi.deploy") || "null");
+    if (!run || Date.now() - run.t > 5 * 60e3) {
+      const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(`https://api.github.com/repos/${REPO}/actions/runs?status=success&event=dynamic&branch=main&per_page=1`,
+        { signal: ctl.signal, headers: { Accept: "application/vnd.github+json" } });
+      const w = r.ok && (await r.json()).workflow_runs[0];
+      run = w ? { t: Date.now(), sha: w.head_sha, at: w.updated_at } : null;
+      if (run) sessionStorage.setItem("oi.deploy", JSON.stringify(run));
+    }
+    if (run) parts.push(`Live version <a href="https://github.com/${REPO}/commit/${esc(run.sha)}"><code>${esc(run.sha.slice(0, 7))}</code></a>, deployed ${esc(when(new Date(run.at)))} (Lisbon time)`);
+  } catch { /* GitHub API unreachable or rate-limited: fall back to the file date below */ }
+  try {
+    const r = await fetch(`index.html`, { method: "HEAD", cache: "no-store" });
+    const served = new Date(r.headers.get("Last-Modified")), loaded = new Date(document.lastModified);
+    if (!parts.length && !isNaN(served)) parts.push(`Site updated ${esc(when(served))} (Lisbon time)`);
+    if (served - loaded > 60e3) parts.push(`a newer version is live: <a href="" id="reload">reload</a>`);
+  } catch { /* offline */ }
+  el.innerHTML = parts.join(" · ");
+  const rl = $("#reload");
+  if (rl) rl.addEventListener("click", (e) => { e.preventDefault(); location.reload(); });
+}
+
 function fromHash() { return byId.get(Number(location.hash.slice(1))); }
 
 (async function init() {
+  showVersion();
   try {
     await loadLocations();
   } catch (e) {
