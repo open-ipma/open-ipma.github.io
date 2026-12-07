@@ -165,7 +165,7 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
 .shapes path { fill:var(--land); stroke:var(--land-line); stroke-width:.8; stroke-linejoin:round; }
 .shapes path.neigh { fill:var(--neigh); stroke:none; pointer-events:none; }
 .shapes path.lvl1 { fill:#f7dc5c; } .shapes path.lvl2 { fill:#f5a742; } .shapes path.lvl3 { fill:#e5534b; }
-.shapes path.here { stroke:var(--accent); stroke-width:2; }
+.shapes path.sel { fill:none; stroke:var(--accent); stroke-width:2; pointer-events:none; }
 .pin { position:absolute; transform:translate(-50%, -50%); display:flex; align-items:center; gap:.15rem; white-space:nowrap;
   padding:.05rem .4rem .05rem .2rem; border-radius:99px; background:var(--card); color:var(--fg); text-decoration:none;
   font-size:.78rem; line-height:1.35; font-variant-numeric:tabular-nums; box-shadow:0 1px 3px rgba(0,0,0,.25); z-index:2; }
