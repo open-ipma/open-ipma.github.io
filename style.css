@@ -73,6 +73,7 @@ main > section, #v-forecast > section, #v-obs > section { margin-top:1rem; }
 .hour .t { font-weight:600; }
 .hour .p { font-size:.75rem; color:#2f80c8; min-height:1.1em; }
 .hour .w { font-size:.72rem; color:var(--muted); white-space:nowrap; }
+.hour.sun .t { font-weight:500; font-size:.78rem; color:var(--muted); }
 
 .days { list-style:none; margin:0; padding:0; }
 /* Desktop: the range bar takes all the space after a fixed description column, so it reads as a real scale. */
