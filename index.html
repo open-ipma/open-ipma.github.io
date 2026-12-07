@@ -35,6 +35,7 @@
       <a data-view="forecast" href="#" aria-current="page">Forecast</a>
       <a data-view="obs" href="#">Observations</a>
       <a data-view="warn" href="#">Warnings</a>
+      <a data-view="map" href="#">Map</a>
     </nav>
   </section>
 
@@ -93,6 +94,31 @@
     <section id="warn-all" class="card" hidden></section>
     <p id="warn-issued" class="muted small"></p>
   </div>
+
+  <div id="v-map" hidden>
+    <section class="card map-card">
+      <div class="map-head">
+        <h2>Portugal</h2>
+        <div id="map-days" class="seg" role="tablist" aria-label="Day"></div>
+      </div>
+      <div class="maps">
+        <div class="islands">
+          <div class="mapbox" data-frame="azo"><span class="mlabel">Azores</span>
+            <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
+          <div class="mapbox" data-frame="mad"><span class="mlabel">Madeira</span>
+            <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
+        </div>
+        <div class="mapbox main" data-frame="main">
+          <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
+      </div>
+      <ul class="legend" aria-label="Warning colours">
+        <li><span class="sw lvl0"></span>No warning</li><li><span class="sw lvl1"></span>Yellow</li>
+        <li><span class="sw lvl2"></span>Orange</li><li><span class="sw lvl3"></span>Red</li>
+      </ul>
+      <p class="muted small map-hint">Tap a place to open its forecast.</p>
+    </section>
+    <p id="map-issued" class="muted small"></p>
+  </div>
 </main>
 
 <footer>
@@ -111,7 +137,11 @@
   <a data-view="warn" href="#">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
     <span>Warnings</span></a>
+  <a data-view="map" href="#">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
+    <span>Map</span></a>
 </nav>
+<script src="map-data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

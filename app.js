@@ -97,7 +97,7 @@ let LOCS = [], byId = new Map(), byName = new Map(), current = null, loadedAt = 
 // Two separate views per place: the forecast, and station observations (#<id>/observations).
 let view = "forecast", obsFor = null, fcFor = null;
 const VIEWS = { forecast: { suffix: "", title: "forecast" }, obs: { suffix: "/observations", title: "observations" },
-  warn: { suffix: "/warnings", title: "weather warnings" } };
+  warn: { suffix: "/warnings", title: "weather warnings" }, map: { suffix: "/map", title: "map" } };
 const hashFor = (loc, v = view) => `#${loc.globalIdLocal}${VIEWS[v].suffix}`;
 
 const tzOf = (loc) => (loc.idRegiao === 3 ? "Atlantic/Azores" : "Europe/Lisbon");
@@ -311,6 +311,132 @@ function renderNow(loc, hours) {
         return `<div><dt>Rain chance</dt><dd>${p == null ? "–" : Math.round(p) + "%"}</dd></div>`; })()}
     </dl>`;
   show(el);
+}
+
+// ---------- map ----------
+// Whole-country view: today's (or the next two days') forecast for the district capitals and
+// islands from open-data's hp-daily-forecast-day{0,1,2}, over district shapes (map-data.js)
+// coloured by the worst weather warning that day.
+const MAP_AREA_SHAPE = { MCN: "MAD", MCS: "MAD", MRM: "MAD" }; // Madeira's three areas share one island shape
+let mapDay = 0, mapSeq = 0;
+
+function frameOf(lat, lon) {
+  if (lon < -24) return "azo";
+  if (lat < 34) return "mad";
+  return "main";
+}
+function mapXY(fr, lat, lon) {
+  const F = MAP_FRAMES[fr];
+  return [(lon - F.lon0) * F.k * Math.cos(F.latc * Math.PI / 180), (F.lat1 - lat) * F.k];
+}
+
+// Worst warning level per map shape that overlaps the given local day.
+function warnLevels(dayKey) {
+  const lv = {};
+  for (const w of WARN || []) {
+    const r = WARN_RANK[w.awarenessLevelID];
+    if (!r) continue;
+    const s = utc(w.startTime), e = utc(w.endTime), tz = warnTz(w.idAreaAviso);
+    if (e <= Date.now() || ymd(s, tz) > dayKey || ymd(new Date(e - 1), tz) < dayKey) continue;
+    const a = MAP_AREA_SHAPE[w.idAreaAviso] || w.idAreaAviso;
+    lv[a] = Math.max(lv[a] || 0, r);
+  }
+  return lv;
+}
+
+function renderMapTabs() {
+  const tz = "Europe/Lisbon";
+  $("#map-days").innerHTML = [0, 1, 2].map((d) => {
+    const t = new Date(Date.now() + d * 864e5);
+    const label = d === 0 ? "Today" : d === 1 ? "Tomorrow" : fmt(t, tz, { weekday: "long" });
+    return `<button type="button" role="tab" data-day="${d}" aria-selected="${d === mapDay}">${label}</button>`;
+  }).join("");
+}
+
+async function loadMap(loc, my) {
+  renderMapTabs();
+  const me = ++mapSeq;
+  status("Loading the map…");
+  let fc;
+  try {
+    fc = await once(`hp${mapDay}`, () => getJSON(`open-data/forecast/meteorology/cities/daily/hp-daily-forecast-day${mapDay}.json`));
+    await once("warn", () => getJSON("public-data/warnings/warnings_www.json"), 10 * 60e3).then((w) => { WARN = w.data || w; }).catch(() => null);
+  } catch (e) {
+    if (my === seq && me === mapSeq) status(`Couldn't load the map data (${e.message}). Try again in a moment.`);
+    return;
+  }
+  if (my !== seq || me !== mapSeq) return;
+  status("");
+  renderMap(loc, fc);
+}
+
+function renderMap(loc, fc) {
+  const dayKey = fc.forecastDate || ymd(new Date(Date.now() + mapDay * 864e5), "Europe/Lisbon");
+  const lv = warnLevels(dayKey);
+  const here = MAP_AREA_SHAPE[loc.idAreaAviso] || loc.idAreaAviso;
+  const pins = { main: [], azo: [], mad: [] };
+  for (const r of fc.data || []) {
+    const lat = num(r.latitude), lon = num(r.longitude), l = byId.get(r.globalIdLocal);
+    if (lat == null || lon == null) continue;
+    pins[frameOf(lat, lon)].push({ r, l, lat, lon, name: l ? l.local : "" });
+  }
+  for (const box of document.querySelectorAll(".mapbox")) {
+    const fr = box.dataset.frame, F = MAP_FRAMES[fr];
+    const shapes = MAP_SHAPES.filter((s) => s.f === fr).map((s) =>
+      `<path d="${s.d}" class="lvl${lv[s.a] || 0}${s.a === here ? " here" : ""}"><title>${esc(areaName(s.a === "MAD" ? "MCS" : s.a).replace(/, south coast$/, ""))}${lv[s.a] ? ` · ${LEVEL[lv[s.a]]} warning` : ""}</title></path>`).join("");
+    box.querySelector("svg").setAttribute("viewBox", `0 0 ${F.w} ${F.h}`);
+    box.querySelector(".shapes").innerHTML = shapes;
+    box.querySelector(".pins").innerHTML = pins[fr].map(({ r, l, lat, lon, name }) => {
+      const [x, y] = mapXY(fr, lat, lon), tmax = num(r.tMax), tmin = num(r.tMin);
+      const tip = `${name}: ${TYPES[r.idWeatherType] || ""}, ${round(tmin)}° to ${round(tmax)}°`;
+      return `<a class="pin${l === loc ? " on" : ""}" href="${l ? "#" + l.globalIdLocal : "#"}" title="${esc(tip)}" aria-label="${esc(tip)}"
+        data-x="${(x / F.w * 100).toFixed(2)}" data-y="${(y / F.h * 100).toFixed(2)}" style="left:${(x / F.w * 100).toFixed(2)}%;top:${(y / F.h * 100).toFixed(2)}%">
+        <span class="pi" aria-hidden="true">${ICON[r.idWeatherType] || "·"}</span><b>${round(tmax)}°</b><span class="lo">${round(tmin)}°</span></a>`;
+    }).join("");
+  }
+  const upd = fc.dataUpdate ? fmt(utc(fc.dataUpdate), "Europe/Lisbon", { dateStyle: "medium", timeStyle: "short" }) : "";
+  $("#map-issued").textContent = `Daily maximum and minimum for the district capitals and islands${upd ? `, issued by IPMA ${upd} (Lisbon time)` : ""}. Districts are coloured by that day's worst weather warning.`;
+  placePins();
+}
+
+// Spread pins that would overlap: try a few offsets around each point, keep the first
+// free one, and draw a short leader line back to the point when a pin moved.
+function placePins() {
+  for (const box of document.querySelectorAll(".mapbox")) {
+    const W = box.clientWidth, H = box.clientHeight, placed = [];
+    const lines = [];
+    const pins = [...box.querySelectorAll(".pin")];
+    // Place the pins in the most crowded spots first, from north to south.
+    pins.sort((a, b) => a.dataset.y - b.dataset.y);
+    for (const p of pins) {
+      const w = p.offsetWidth, h = p.offsetHeight, px = p.dataset.x / 100 * W, py = p.dataset.y / 100 * H;
+      const cands = [[0, 0], [0, -h * .9], [0, h * .9], [w * .75, 0], [-w * .75, 0], [w * .7, -h * .8], [-w * .7, -h * .8],
+        [w * .7, h * .8], [-w * .7, h * .8], [0, -h * 1.8], [0, h * 1.8], [w * 1.4, 0], [-w * 1.4, 0]];
+      let best = cands[0], bestHit = Infinity;
+      for (const [dx, dy] of cands) {
+        const r = { l: px + dx - w / 2, t: py + dy - h / 2, r: px + dx + w / 2, b: py + dy + h / 2 };
+        if (r.l < 0 || r.t < 0 || r.r > W || r.b > H) continue;
+        const hit = placed.reduce((m, q) => m + Math.max(0, Math.min(r.r, q.r) - Math.max(r.l, q.l)) * Math.max(0, Math.min(r.b, q.b) - Math.max(r.t, q.t)), 0);
+        if (hit < bestHit) { best = [dx, dy]; bestHit = hit; }
+        if (hit === 0) break;
+      }
+      const [dx, dy] = best;
+      p.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      placed.push({ l: px + dx - w / 2, t: py + dy - h / 2, r: px + dx + w / 2, b: py + dy + h / 2 });
+      lines.push(`<circle cx="${px}" cy="${py}" r="2.5"/>` + (dx || dy ? `<line x1="${px}" y1="${py}" x2="${px + dx * .55}" y2="${py + dy * .55}"/>` : ""));
+    }
+    box.querySelector(".leaders").setAttribute("viewBox", `0 0 ${W} ${H}`);
+    box.querySelector(".leaders").innerHTML = lines.join("");
+  }
+}
+
+function initMap() {
+  $("#map-days").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-day]");
+    if (b && current) { mapDay = Number(b.dataset.day); loadMap(current, seq); }
+  });
+  let t;
+  addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { if (view === "map") placePins(); }, 150); });
 }
 
 // ---------- station observations ----------
@@ -646,6 +772,7 @@ function setView(v) {
   show($("#v-forecast"), v === "forecast");
   show($("#v-obs"), v === "obs");
   show($("#v-warn"), v === "warn");
+  show($("#v-map"), v === "map");
   for (const a of document.querySelectorAll("[data-view]")) {
     if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -673,6 +800,7 @@ async function select(loc, { push = true, v = view } = {}) {
   if (!samePlace) obsFor = fcFor = null;
   loadWarnings(loc, my); // small file; also feeds the count on the Warnings tab
   if (v === "obs") loadObservations(loc, my);
+  else if (v === "map") loadMap(loc, my);
   else if (v === "forecast") loadForecast(loc, my);
 }
 
@@ -738,7 +866,7 @@ function locate() {
 // Shows which commit GitHub Pages last deployed (from the public Actions API), and
 // offers a reload when the server has newer files than the copy this tab loaded.
 const REPO = "open-ipma/open-ipma.github.io";
-const ASSETS = ["index.html", "style.css", "app.js"];
+const ASSETS = ["index.html", "style.css", "app.js", "map-data.js"];
 async function showVersion() {
   const el = $("#version");
   if (!el || (location.protocol !== "https:" && location.hostname !== "localhost")) return;
@@ -804,13 +932,14 @@ function fromHash() {
   $("#star").addEventListener("click", toggleFav);
   initStrip();
   initStations();
+  initMap();
   addEventListener("hashchange", () => {
     const { loc, v } = fromHash();
     if (loc && (loc !== current || v !== view)) select(loc, { push: false, v });
   });
   // Refresh when the tab comes back after a while (IPMA updates hourly at most).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = WARN = null; memo.delete("warn"); select(current, { push: false }); }
+    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = WARN = null; memo.clear(); select(current, { push: false }); }
   });
   const start = fromHash();
   select(start.loc || byId.get(store.get(LS.last)) || byId.get(DEFAULT_ID) || LOCS[0], { v: start.v });
