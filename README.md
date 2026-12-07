@@ -1,5 +1,10 @@
 # open-ipma.github.io
 
-Source of <https://open-ipma.github.io>: unofficial notes on the JSON endpoints behind IPMA's weather forecasts, with a live example that fetches data straight from `api.ipma.pt` in the browser.
+Source of <https://open-ipma.github.io>: an unofficial weather app for Portugal built on the public JSON endpoints of [IPMA](https://www.ipma.pt/) (Instituto Português do Mar e da Atmosfera). Your browser fetches everything straight from `api.ipma.pt`; there is no server and no build step.
 
-Plain static HTML, CSS and JS; no build step. Not affiliated with IPMA.
+- `index.html`, `app.js`, `style.css`: the weather app.
+- `api.html`, `api.css`: short notes on the endpoints it uses. The full notes live in [open-ipma/docs](https://github.com/open-ipma/docs).
+
+To run it locally, serve the folder with any static server, e.g. `python3 -m http.server`, and open <http://localhost:8000>.
+
+Not affiliated with IPMA. The data is IPMA's; see their terms at <https://api.ipma.pt/>.
