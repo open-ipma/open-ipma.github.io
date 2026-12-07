@@ -106,6 +106,7 @@ main > section, #v-forecast > section, #v-obs > section { margin-top:1rem; }
 
 #issued { margin:1rem 0 0; }
 footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85rem; }
+#version:not(:empty)::before { content:" · "; }
 
 /* Forecast / Observations views */
 .views { display:flex; gap:.3rem; margin-top:.8rem; border-bottom:1px solid var(--line); }
