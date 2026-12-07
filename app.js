@@ -301,7 +301,7 @@ function renderStations() {
   // One-line summary in the "Now" card.
   const nowEl = $("#obs");
   if (nowEl) nowEl.innerHTML = last && last.temp != null
-    ? `Observed <strong>${fx(last.temp, 1)}°</strong> at ${esc(s.name)} (${s.d.toFixed(0)} km away), ${time(last.t, tz)} · <a href="#stations">station readings ↓</a>`
+    ? `Observed <strong>${fx(last.temp, 1)}°</strong> at ${esc(s.name)} (${s.d.toFixed(s.d < 10 ? 1 : 0)} km away), ${time(last.t, tz)} · <a href="#stations">station readings ↓</a>`
     : `<a href="#stations">Station readings ↓</a>`;
 
   $("#stn").innerHTML = stations.map((x) =>
