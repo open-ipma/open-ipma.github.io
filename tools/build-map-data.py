@@ -1,7 +1,7 @@
 # Builds map-data.js: projected, simplified SVG paths for Portugal's districts and islands
-# Usage: extract Portugal (adm0_a3 == "PRT") from Natural Earth ne_10m_admin_1_states_provinces.geojson into pt.json, then
-#   python3 tools/build-map-data.py pt.json map-data.js
 # from Natural Earth admin-1 (public domain).
+# Usage: extract Portugal (adm0_a3 == "PRT") from ne_10m_admin_1_states_provinces.geojson into pt.json, then
+#   python3 tools/build-map-data.py pt.json map-data.js
 import json, math, sys
 pt = json.load(open(sys.argv[1]))
 AREA = {"Aveiro":"AVR","Beja":"BJA","Braga":"BRG","Bragança":"BGC","Castelo Branco":"CBO","Coimbra":"CBR","Évora":"EVR",
