@@ -658,28 +658,27 @@ function renderHours(loc, hours) {
   // 3-hour precipitation probability only at those hours, and later records are 3-hourly anyway.
   const start = Math.floor(Date.now() / 10800e3) * 10800e3, end = start + 48 * 3600e3;
   const list = hours.filter((r) => { const t = utc(r.dataPrev); return t.getUTCHours() % 3 === 0 && t >= start && t < end; });
-  // Sunrise and sunset get their own slots, in time order between the forecast steps.
-  const items = list.map((r) => ({ t: utc(r.dataPrev), r }));
+  // Sunrise and sunset are noted under the 3-hour step they fall in ("↑ 07:43", "↓ 17:16").
+  const sun = [];
   for (let d = start - 864e5; d < end + 864e5; d += 864e5) {
     const s = sunTimes(new Date(d), loc.lat, loc.lon);
-    for (const [k, t] of [["rise", s.rise], ["set", s.set]]) if (t >= start && t < end && list.length) items.push({ t, sun: k });
+    sun.push({ t: s.rise, up: true }, { t: s.set, up: false });
   }
-  items.sort((a, b) => a.t - b.t);
   let lastDay = null;
-  $("#hours").innerHTML = items.map(({ t, r, sun }, i) => {
-    const day = ymd(t, tz);
+  $("#hours").innerHTML = list.map((r, i) => {
+    const t = utc(r.dataPrev), day = ymd(t, tz);
     const dayLabel = day !== lastDay && i > 0 ? fmt(t, tz, { weekday: "short" }) : "";
     lastDay = day;
-    const head = `<div class="h">${dayLabel ? `<b>${esc(dayLabel)}</b> ` : ""}${sun ? time(t, tz) : time(t, tz).slice(0, 2) + "h"}</div>`;
-    if (sun) return `<div class="hour sun${dayLabel ? " newday" : ""}">${head}
-      <div class="i" aria-hidden="true">${sun === "rise" ? "🌅" : "🌇"}</div>
-      <div class="t">${sun === "rise" ? "Sunrise" : "Sunset"}</div></div>`;
     const p = num(r.probabilidadePrecipita);
-    return `<div class="hour${dayLabel ? " newday" : ""}${r.idPeriodo === 3 ? " three" : ""}">${head}
+    const ev = sun.filter((e) => e.t >= t && e.t < t.getTime() + 10800e3)
+      .map((e) => `<span title="${e.up ? "Sunrise" : "Sunset"}">${e.up ? "↑" : "↓"} ${time(e.t, tz)}</span>`).join(" ");
+    return `<div class="hour${dayLabel ? " newday" : ""}${r.idPeriodo === 3 ? " three" : ""}">
+      <div class="h">${dayLabel ? `<b>${esc(dayLabel)}</b> ` : ""}${time(t, tz).slice(0, 2) + "h"}</div>
       <div class="i" title="${esc(TYPES[r.idTipoTempo] || "")}">${icon(r.idTipoTempo, t, loc)}</div>
       <div class="t">${round(num(r.tMed))}°</div>
       <div class="p">${p == null ? "&nbsp;" : p >= 5 ? `💧${Math.round(p)}%` : "&nbsp;"}</div>
-      <div class="w">${esc(r.ddVento || "")} ${round(num(r.ffVento))}</div></div>`;
+      <div class="w">${esc(r.ddVento || "")} ${round(num(r.ffVento))}</div>
+      <div class="s">${ev || "&nbsp;"}</div></div>`;
   }).join("");
   $("#hours").scrollTo({ left: 0, behavior: "instant" });
   show($("#hourly"), list.length > 0);
