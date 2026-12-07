@@ -293,6 +293,8 @@ function renderDays(loc, recs) {
       <div class="i" title="${esc(TYPES[r.idTipoTempo] || "")}">${ICON[r.idTipoTempo] || "·"}</div>
       <div class="desc">${esc(TYPES[r.idTipoTempo] || "")}
         <span class="muted small">${p == null ? "" : `💧 ${Math.round(p)}% · `}💨 ${esc(r.ddVento || "")} ${esc(WIND_CLASS[r.idFfxVento] || "")}${uv == null ? "" : ` · UV ${uv.toFixed(0)}`}</span></div>
+      <div class="mob" aria-hidden="true"><span class="rain">${p == null ? "" : `💧${Math.round(p)}%`}</span>
+        <span class="muted">${esc(r.ddVento || "")} ${esc(WIND_CLASS[r.idFfxVento] || "")}</span></div>
       <div class="range"><span class="lo">${round(tmin)}°</span>
         <span class="bar"><span style="left:${left.toFixed(1)}%;right:${(100 - right).toFixed(1)}%"></span></span>
         <span class="hi">${round(tmax)}°</span></div></li>`;
