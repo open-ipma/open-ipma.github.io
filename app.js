@@ -96,8 +96,9 @@ function sunTimes(day, lat, lon) {
 let LOCS = [], byId = new Map(), byName = new Map(), current = null, loadedAt = 0, seq = 0;
 // Two separate views per place: the forecast, and station observations (#<id>/observations).
 let view = "forecast", obsFor = null, fcFor = null;
-const OBS_SUFFIX = "/observations";
-const hashFor = (loc, v = view) => `#${loc.globalIdLocal}${v === "obs" ? OBS_SUFFIX : ""}`;
+const VIEWS = { forecast: { suffix: "", title: "forecast" }, obs: { suffix: "/observations", title: "observations" },
+  warn: { suffix: "/warnings", title: "weather warnings" } };
+const hashFor = (loc, v = view) => `#${loc.globalIdLocal}${VIEWS[v].suffix}`;
 
 const tzOf = (loc) => (loc.idRegiao === 3 ? "Atlantic/Azores" : "Europe/Lisbon");
 const fmt = (d, tz, o) => d.toLocaleString("en-GB", { timeZone: tz, ...o });
@@ -175,28 +176,113 @@ function toggleFav() {
 }
 
 // ---------- rendering ----------
-function renderWarnings(loc, warnings) {
-  const now = Date.now();
-  const active = (warnings || [])
-    .filter((w) => w.idAreaAviso === loc.idAreaAviso && WARN_RANK[w.awarenessLevelID] && utc(w.endTime) > now)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime) || WARN_RANK[b.awarenessLevelID] - WARN_RANK[a.awarenessLevelID]);
-  const el = $("#warnings");
-  if (!active.length) { el.innerHTML = ""; show(el, false); return; }
-  const tz = tzOf(loc);
-  const span = (w) => {
-    const s = utc(w.startTime), e = utc(w.endTime);
-    const day = (d) => fmt(d, tz, { weekday: "short" });
-    return `${day(s)} ${time(s, tz)} – ${day(s) === day(e) ? "" : day(e) + " "}${time(e, tz)}`;
+// ---------- warnings ----------
+const AREA = {
+  AVR: "Aveiro", BJA: "Beja", BRG: "Braga", BGC: "Bragança", CBO: "Castelo Branco", CBR: "Coimbra", EVR: "Évora",
+  FAR: "Faro", GDA: "Guarda", LRA: "Leiria", LSB: "Lisboa", PTG: "Portalegre", PTO: "Porto", STB: "Setúbal",
+  STM: "Santarém", VCT: "Viana do Castelo", VIS: "Viseu", VRL: "Vila Real",
+  AOR: "Azores, eastern group", ACE: "Azores, central group", AOC: "Azores, western group",
+  MCN: "Madeira, north coast", MCS: "Madeira, south coast", MRM: "Madeira, mountains", MPS: "Porto Santo",
+};
+const WARN_ICON = {
+  "Agitação Marítima": "🌊", "Neve": "❄️", "Nevoeiro": "🌫️", "Precipitação": "🌧️",
+  "Tempo Frio": "🥶", "Tempo Quente": "🥵", "Trovoada": "⛈️", "Vento": "💨",
+};
+const LEVEL = ["", "yellow", "orange", "red"];
+const areaName = (code) => AREA[code] || code;
+const warnTz = (code) => (/^A/.test(code) ? "Atlantic/Azores" : "Europe/Lisbon");
+let WARN = null; // the warnings file, once loaded
+
+const activeWarnings = (all, area) => (all || [])
+  .filter((w) => (!area || w.idAreaAviso === area) && WARN_RANK[w.awarenessLevelID] && utc(w.endTime) > Date.now())
+  .sort((a, b) => a.startTime.localeCompare(b.startTime) || WARN_RANK[b.awarenessLevelID] - WARN_RANK[a.awarenessLevelID]);
+const worstOf = (ws) => ws.reduce((m, w) => Math.max(m, WARN_RANK[w.awarenessLevelID]), 0);
+
+// The Warnings tab carries a count, coloured by the worst level, so warnings stay visible from other views.
+function renderWarnBadge(loc) {
+  const ws = activeWarnings(WARN, loc.idAreaAviso), worst = worstOf(ws);
+  for (const a of document.querySelectorAll('[data-view="warn"]')) {
+    let b = a.querySelector(".count");
+    if (!ws.length) { if (b) b.remove(); a.removeAttribute("aria-description"); continue; }
+    if (!b) { b = document.createElement("span"); b.className = "count"; a.append(b); }
+    b.className = `count lvl-${LEVEL[worst]}`;
+    b.textContent = ws.length;
+    a.setAttribute("aria-description", `${ws.length} active, worst ${LEVEL[worst]}`);
+  }
+}
+
+function renderWarnings(loc) {
+  const tz = tzOf(loc), all = WARN || [];
+  const ws = activeWarnings(all, loc.idAreaAviso);
+  const day = (d) => {
+    const k = ymd(d, tz), today = ymd(new Date(), tz), tmr = ymd(new Date(Date.now() + 864e5), tz);
+    const name = k === today ? "Today" : k === tmr ? "Tomorrow" : fmt(d, tz, { weekday: "long" });
+    return `${name}, ${fmt(d, tz, { day: "numeric", month: "short" })}`;
   };
-  const worst = active.reduce((m, w) => Math.max(m, WARN_RANK[w.awarenessLevelID]), 0);
-  el.className = `warnings lvl-${["", "yellow", "orange", "red"][worst]}`;
-  el.innerHTML = `<h2>⚠️ ${active.length} weather warning${active.length > 1 ? "s" : ""} for ${esc(loc.idAreaAviso)}</h2>
-    <ul>${active.map((w) => `<li class="lvl-${esc(w.awarenessLevelID)}">
-      <span class="badge">${esc(w.awarenessLevelID)}</span>
-      <strong>${esc(WARN_TYPE[w.awarenessTypeName] || w.awarenessTypeName)}</strong>
-      <span class="when">${span(w)}</span>
-      ${w.text ? `<span class="txt" lang="pt">${esc(w.text)}</span>` : ""}</li>`).join("")}</ul>`;
-  show(el);
+  const span = (w) => {
+    const s = utc(w.startTime), e = utc(w.endTime), now = Date.now();
+    const sameDay = ymd(s, tz) === ymd(e, tz);
+    const end = `${sameDay ? "" : fmt(e, tz, { weekday: "short" }) + " "}${time(e, tz)}`;
+    return s <= now ? `<b>Now</b> until ${end}` : `${time(s, tz)} – ${end}`;
+  };
+  const head = $("#warn-here");
+  if (!ws.length) {
+    head.className = "card warn-here none";
+    head.innerHTML = `<h2>${esc(areaName(loc.idAreaAviso))} district</h2>
+      <p class="ok"><span aria-hidden="true">✓</span> No weather warnings for the next 3 days.</p>`;
+  } else {
+    // Group by the local day each warning starts (ongoing ones go under today).
+    const groups = new Map();
+    for (const w of ws) {
+      const s = utc(w.startTime), k = s <= Date.now() ? ymd(new Date(), tz) : ymd(s, tz);
+      if (!groups.has(k)) groups.set(k, { label: day(s <= Date.now() ? new Date() : s), items: [] });
+      groups.get(k).items.push(w);
+    }
+    head.className = `card warn-here lvl-${LEVEL[worstOf(ws)]}`;
+    head.innerHTML = `<h2>${esc(areaName(loc.idAreaAviso))} district · ${ws.length} warning${ws.length > 1 ? "s" : ""}</h2>
+      ${[...groups.values()].map((g) => `<h3>${esc(g.label)}</h3><ul class="wlist">${g.items.map((w) => `
+        <li class="lvl-${esc(w.awarenessLevelID)}">
+          <span class="wi" aria-hidden="true">${WARN_ICON[w.awarenessTypeName] || "⚠️"}</span>
+          <div><div class="wt"><strong>${esc(WARN_TYPE[w.awarenessTypeName] || w.awarenessTypeName)}</strong>
+            <span class="badge lvl-${esc(w.awarenessLevelID)}">${esc(w.awarenessLevelID)}</span></div>
+            <div class="when">${span(w)}</div>
+            ${w.text ? `<div class="txt" lang="pt">${esc(w.text)}</div>` : ""}</div></li>`).join("")}</ul>`).join("")}`;
+  }
+
+  // Every other area with an active warning, worst first.
+  const byArea = new Map();
+  for (const w of activeWarnings(all)) {
+    if (w.idAreaAviso === loc.idAreaAviso) continue;
+    const a = byArea.get(w.idAreaAviso) || new Map();
+    const t = w.awarenessTypeName;
+    a.set(t, Math.max(a.get(t) || 0, WARN_RANK[w.awarenessLevelID]));
+    byArea.set(w.idAreaAviso, a);
+  }
+  const rows = [...byArea].map(([code, types]) => ({ code, types, worst: Math.max(...types.values()) }))
+    .sort((a, b) => b.worst - a.worst || areaName(a.code).localeCompare(areaName(b.code), "pt"));
+  $("#warn-all").innerHTML = `<h2>Elsewhere in Portugal</h2>${rows.length ? `<ul class="alist">${rows.map((r) => `
+    <li><span class="dot lvl-${LEVEL[r.worst]}" aria-label="worst level ${LEVEL[r.worst]}"></span>
+      <span class="an">${esc(areaName(r.code))}</span>
+      <span class="types">${[...r.types].sort((a, b) => b[1] - a[1]).map(([t, l]) =>
+        `<span class="tchip lvl-${LEVEL[l]}" title="${esc(LEVEL[l])}">${WARN_ICON[t] || ""} ${esc(WARN_TYPE[t] || t)}</span>`).join("")}</span></li>`).join("")}</ul>`
+    : `<p class="muted">No warnings anywhere else in Portugal.</p>`}`;
+
+  const issued = all.reduce((m, w) => (w.reportDate && w.reportDate > m ? w.reportDate : m), "");
+  $("#warn-issued").textContent = `Warnings issued by IPMA${issued ? " " + fmt(utc(issued), tz, { dateStyle: "medium", timeStyle: "short" }) + " (local time)" : ""}, for the next 3 days. Descriptions are IPMA's, in Portuguese.`;
+  show($("#warn-here")); show($("#warn-all"));
+}
+
+function loadWarnings(loc, my) {
+  if (view === "warn" && !WARN) status("Loading weather warnings…");
+  return once("warn", () => getJSON("public-data/warnings/warnings_www.json"), 10 * 60e3).then((w) => {
+    if (my !== seq) return;
+    WARN = w.data || w;
+    renderWarnBadge(loc);
+    if (view === "warn") { status(""); renderWarnings(loc); }
+  }).catch((e) => {
+    if (my !== seq) return;
+    if (view === "warn") status(`Couldn't load the weather warnings (${e.message}). Try again in a moment.`);
+  });
 }
 
 function pickHourly(recs) {
@@ -559,12 +645,13 @@ function setView(v) {
   view = v;
   show($("#v-forecast"), v === "forecast");
   show($("#v-obs"), v === "obs");
+  show($("#v-warn"), v === "warn");
   for (const a of document.querySelectorAll("[data-view]")) {
     if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   if (current) {
     for (const a of document.querySelectorAll("[data-view]")) a.href = hashFor(current, a.dataset.view);
-    document.title = `${current.local} ${v === "obs" ? "observations" : "forecast"}: Open IPMA weather`;
+    document.title = `${current.local} ${VIEWS[v].title}: Open IPMA weather`;
     renderFavs();
   }
 }
@@ -584,8 +671,9 @@ async function select(loc, { push = true, v = view } = {}) {
   show($("#place"));
   status("");
   if (!samePlace) obsFor = fcFor = null;
+  loadWarnings(loc, my); // small file; also feeds the count on the Warnings tab
   if (v === "obs") loadObservations(loc, my);
-  else loadForecast(loc, my);
+  else if (v === "forecast") loadForecast(loc, my);
 }
 
 // Station observations load only when that view is open (the file is about 1 MB).
@@ -613,14 +701,13 @@ async function loadForecast(loc, my) {
   if (fcFor === loc) return; // already showing (switching back from observations)
   status(`Loading the forecast for ${loc.local}…`);
   const forecastP = getJSON(`public-data/forecast/aggregate/${loc.globalIdLocal}.json`);
-  const warnP = once("warn", () => getJSON("public-data/warnings/warnings_www.json")).then((w) => w.data || w).catch(() => null);
   const fireP = fireRisk(loc).catch(() => null);
 
   let recs;
   try { recs = await forecastP; } catch (e) {
     if (my !== seq) return;
     status(`Couldn't load the forecast for ${loc.local} (${e.message}). IPMA's server is sometimes slow; try again in a moment.`);
-    for (const s of ["#now", "#hourly", "#daily", "#extras", "#warnings"]) show($(s), false);
+    for (const s of ["#now", "#hourly", "#daily", "#extras"]) show($(s), false);
     return;
   }
   if (my !== seq) return;
@@ -635,7 +722,6 @@ async function loadForecast(loc, my) {
   $("#issued").textContent = issued ? `Forecast issued by IPMA ${fmt(utc(issued), tzOf(loc), { dateStyle: "medium", timeStyle: "short" })} (local time).` : "";
   renderExtras(loc, days, hours, null);
 
-  warnP.then((w) => { if (my === seq) renderWarnings(loc, w); });
   fireP.then((f) => { if (my === seq) renderExtras(loc, days, hours, f); });
 }
 
@@ -695,8 +781,9 @@ async function showVersion() {
 }
 
 function fromHash() {
-  const h = location.hash.slice(1), v = h.endsWith(OBS_SUFFIX) ? "obs" : "forecast";
-  return { loc: byId.get(Number(h.replace(OBS_SUFFIX, ""))), v };
+  const h = location.hash.slice(1);
+  const v = Object.keys(VIEWS).find((k) => VIEWS[k].suffix && h.endsWith(VIEWS[k].suffix)) || "forecast";
+  return { loc: byId.get(Number(h.slice(0, h.length - VIEWS[v].suffix.length))), v };
 }
 
 (async function init() {
@@ -723,7 +810,7 @@ function fromHash() {
   });
   // Refresh when the tab comes back after a while (IPMA updates hourly at most).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = null; select(current, { push: false }); }
+    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = WARN = null; memo.delete("warn"); select(current, { push: false }); }
   });
   const start = fromHash();
   select(start.loc || byId.get(store.get(LS.last)) || byId.get(DEFAULT_ID) || LOCS[0], { v: start.v });

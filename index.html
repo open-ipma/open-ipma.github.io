@@ -34,12 +34,11 @@
     <nav class="views" aria-label="View">
       <a data-view="forecast" href="#" aria-current="page">Forecast</a>
       <a data-view="obs" href="#">Observations</a>
+      <a data-view="warn" href="#">Warnings</a>
     </nav>
   </section>
 
   <div id="v-forecast">
-
-  <section id="warnings" hidden></section>
 
   <section id="now" class="card" hidden></section>
 
@@ -88,6 +87,12 @@
 
     <p class="muted small">Hourly readings from IPMA's automatic weather stations, last 24 hours. Times are local.</p>
   </div>
+
+  <div id="v-warn" hidden>
+    <section id="warn-here" class="card warn-here" hidden></section>
+    <section id="warn-all" class="card" hidden></section>
+    <p id="warn-issued" class="muted small"></p>
+  </div>
 </main>
 
 <footer>
@@ -103,6 +108,9 @@
   <a data-view="obs" href="#">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/><path d="M18 6h3M18 10h3M18 14h2"/></svg>
     <span>Observations</span></a>
+  <a data-view="warn" href="#">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+    <span>Warnings</span></a>
 </nav>
 <script src="app.js"></script>
 </body>
