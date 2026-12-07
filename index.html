@@ -38,8 +38,14 @@
   <section id="now" class="card" hidden></section>
 
   <section id="hourly" hidden>
-    <h2>Next 48 hours</h2>
-    <div class="strip" id="hours"></div>
+    <div class="strip-head">
+      <h2>Next 48 hours</h2>
+      <div class="strip-nav">
+        <button type="button" id="hprev" aria-label="Earlier hours" aria-controls="hours" disabled>‹</button>
+        <button type="button" id="hnext" aria-label="Later hours" aria-controls="hours">›</button>
+      </div>
+    </div>
+    <div class="strip-wrap"><div class="strip" id="hours" tabindex="0" aria-label="Hourly forecast"></div></div>
   </section>
 
   <section id="daily" hidden>
