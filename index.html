@@ -32,8 +32,8 @@
     </div>
     <p id="sub" class="muted"></p>
     <nav class="views" aria-label="View">
-      <a id="tab-forecast" href="#" aria-current="page">Forecast</a>
-      <a id="tab-obs" href="#">Observations</a>
+      <a data-view="forecast" href="#" aria-current="page">Forecast</a>
+      <a data-view="obs" href="#">Observations</a>
     </nav>
   </section>
 
@@ -98,6 +98,15 @@
   <a href="https://github.com/open-ipma/open-ipma.github.io">Source</a></p>
   <p id="version" class="small"></p>
 </footer>
+<!-- Phones: the view switcher moves to a bottom tab bar. -->
+<nav class="tabbar" aria-label="View">
+  <a data-view="forecast" href="#" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4"/><path d="M8.5 10.5a4 4 0 0 1 7.2-1.8"/><path d="M7 20h10a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.3 3.3 0 0 0 7 20z"/></svg>
+    <span>Forecast</span></a>
+  <a data-view="obs" href="#">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/><path d="M18 6h3M18 10h3M18 14h2"/></svg>
+    <span>Observations</span></a>
+</nav>
 <script src="app.js"></script>
 </body>
 </html>

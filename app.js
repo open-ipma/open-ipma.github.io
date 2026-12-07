@@ -559,13 +559,11 @@ function setView(v) {
   view = v;
   show($("#v-forecast"), v === "forecast");
   show($("#v-obs"), v === "obs");
-  $("#tab-forecast").toggleAttribute("aria-current", v === "forecast");
-  $("#tab-obs").toggleAttribute("aria-current", v === "obs");
-  if (v === "forecast") $("#tab-forecast").setAttribute("aria-current", "page");
-  else $("#tab-obs").setAttribute("aria-current", "page");
+  for (const a of document.querySelectorAll("[data-view]")) {
+    if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   if (current) {
-    $("#tab-forecast").href = hashFor(current, "forecast");
-    $("#tab-obs").href = hashFor(current, "obs");
+    for (const a of document.querySelectorAll("[data-view]")) a.href = hashFor(current, a.dataset.view);
     document.title = `${current.local} ${v === "obs" ? "observations" : "forecast"}: Open IPMA weather`;
     renderFavs();
   }
