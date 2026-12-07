@@ -269,8 +269,9 @@ function renderHours(loc, hours) {
       <div class="p">${p == null ? "&nbsp;" : p >= 5 ? `💧${Math.round(p)}%` : "&nbsp;"}</div>
       <div class="w">${esc(r.ddVento || "")} ${round(num(r.ffVento))}</div></div>`;
   }).join("");
-  $("#hours").scrollLeft = 0;
+  $("#hours").scrollTo({ left: 0, behavior: "instant" });
   show($("#hourly"), list.length > 0);
+  updateStripNav();
 }
 
 function renderDays(loc, recs) {
@@ -342,6 +343,26 @@ async function fireRisk(loc) {
     once(`rcm${d}`, () => getJSON(`open-data/forecast/meteorology/rcm/rcm-d${d}.json`)).catch(() => null)));
   return files.map((f, i) => f && f.local && f.local[dico] && [i === 0 ? "today" : "tomorrow", f.local[dico].data.rcm])
     .filter(Boolean);
+}
+
+// The hourly strip hides its scrollbar; arrows (on pointer devices), edge fades,
+// swipe, shift+wheel and arrow keys scroll it instead.
+function updateStripNav() {
+  const s = $("#hours"), max = s.scrollWidth - s.clientWidth - 1;
+  $("#hprev").disabled = s.scrollLeft <= 0;
+  $("#hnext").disabled = s.scrollLeft >= max;
+  s.parentElement.classList.toggle("more-left", s.scrollLeft > 0);
+  s.parentElement.classList.toggle("more-right", s.scrollLeft < max);
+}
+function initStrip() {
+  const s = $("#hours"), page = (dir) => s.scrollBy({ left: dir * s.clientWidth * 0.8 });
+  $("#hprev").addEventListener("click", () => page(-1));
+  $("#hnext").addEventListener("click", () => page(1));
+  s.addEventListener("scroll", updateStripNav, { passive: true });
+  addEventListener("resize", updateStripNav);
+  s.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); page(e.key === "ArrowRight" ? 1 : -1); }
+  });
 }
 
 // ---------- main flow ----------
@@ -417,6 +438,7 @@ function fromHash() { return byId.get(Number(location.hash.slice(1))); }
   $("#pick").addEventListener("submit", (e) => { e.preventDefault(); go(); });
   $("#geo").addEventListener("click", locate);
   $("#star").addEventListener("click", toggleFav);
+  initStrip();
   addEventListener("hashchange", () => { const l = fromHash(); if (l && l !== current) select(l, { push: false }); });
   // Refresh when the tab comes back after a while (IPMA updates hourly at most).
   document.addEventListener("visibilitychange", () => {
