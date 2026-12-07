@@ -48,6 +48,27 @@
     <div class="strip-wrap"><div class="strip" id="hours" tabindex="0" aria-label="Hourly forecast"></div></div>
   </section>
 
+  <section id="stations" class="card" hidden>
+    <div class="obs-head">
+      <h2>Observed at weather stations</h2>
+      <label class="sr" for="stn">Station</label>
+      <select id="stn"></select>
+    </div>
+    <p id="stn-sub" class="muted small"></p>
+    <div id="obs-now" class="obs-now"></div>
+    <div id="obs-tabs" class="obs-tabs" role="tablist" aria-label="Chart"></div>
+    <div id="obs-chart" class="obs-chart"></div>
+    <details class="obs-more">
+      <summary>Hourly readings, last 24 hours</summary>
+      <div class="tscroll"><table id="obs-table" class="obs-table"></table></div>
+    </details>
+    <h3 class="near-h">Nearby stations</h3>
+    <div class="tscroll"><table class="obs-table near">
+      <thead><tr><th>Station</th><th class="n">km</th><th class="n">Temp</th><th class="n hide-s">Humidity</th>
+        <th class="n" title="km/h">Wind</th><th class="n" title="mm">Rain 24 h</th><th class="n hide-s">At</th></tr></thead>
+      <tbody id="stn-list"></tbody></table></div>
+  </section>
+
   <section id="daily" hidden>
     <h2>10 days</h2>
     <ol class="days" id="days"></ol>
