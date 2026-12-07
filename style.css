@@ -51,6 +51,7 @@ main > section, #v-forecast > section, #v-obs > section { margin-top:1rem; }
 .badge.lvl-orange { background:var(--orange); }
 .badge.lvl-red { background:var(--red); color:#fff; }
 
+.offline { margin:.6rem 0 0; padding:.5rem .8rem; border-radius:8px; background:var(--card); border-left:4px solid var(--muted); font-size:.9rem; }
 .strip-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; }
 .strip-head h2 { margin:0; }
 .strip-nav { display:flex; gap:.3rem; }
