@@ -94,6 +94,10 @@ function sunTimes(day, lat, lon) {
 
 // ---------- state ----------
 let LOCS = [], byId = new Map(), byName = new Map(), current = null, loadedAt = 0, seq = 0;
+// Two separate views per place: the forecast, and station observations (#<id>/observations).
+let view = "forecast", obsFor = null, fcFor = null;
+const OBS_SUFFIX = "/observations";
+const hashFor = (loc, v = view) => `#${loc.globalIdLocal}${v === "obs" ? OBS_SUFFIX : ""}`;
 
 const tzOf = (loc) => (loc.idRegiao === 3 ? "Atlantic/Azores" : "Europe/Lisbon");
 const fmt = (d, tz, o) => d.toLocaleString("en-GB", { timeZone: tz, ...o });
@@ -154,7 +158,7 @@ const favs = () => store.get(LS.favs, []);
 function renderFavs() {
   const list = favs().map((id) => byId.get(id)).filter(Boolean);
   $("#favs").innerHTML = list.map((l) =>
-    `<a href="#${l.globalIdLocal}" class="chip${current && current.globalIdLocal === l.globalIdLocal ? " on" : ""}">${esc(l.label)}</a>`).join("");
+    `<a href="${hashFor(l)}" class="chip${current && current.globalIdLocal === l.globalIdLocal ? " on" : ""}">${esc(l.label)}</a>`).join("");
   show($("#favs"), list.length > 0);
   if (current) {
     const on = favs().includes(current.globalIdLocal);
@@ -219,8 +223,7 @@ function renderNow(loc, hours) {
       <div><dt>Wind</dt><dd>${esc(r.ddVento || "")} ${round(num(r.ffVento))} km/h</dd></div>
       ${(() => { const p = hours.slice(0, 3).map((h) => num(h.probabilidadePrecipita)).find((v) => v != null);
         return `<div><dt>Rain chance</dt><dd>${p == null ? "–" : Math.round(p) + "%"}</dd></div>`; })()}
-    </dl>
-    <div id="obs" class="obs muted small">Looking for nearby weather stations…</div>`;
+    </dl>`;
   show(el);
 }
 
@@ -274,8 +277,9 @@ function renderObs(loc, my, stations, obs) {
   if (!near.length) near = all.filter((s) => s.d <= 100 && withData(s)).slice(0, 1);
   for (const s of near) { s.rows = stationSeries(hours, obs, s.id); s.sum = summarize(s.rows); }
   if (!near.length) {
-    $("#obs").textContent = "No IPMA weather station has reported near here in the last 24 hours.";
-    show($("#stations"), false);
+    $("#stn-sub").textContent = "No IPMA weather station has reported near here in the last 24 hours.";
+    for (const id of ["#stn", "#obs-now", "#obs-tabs", "#obs-chart", "#obs-table", "#stn-list"]) $(id).innerHTML = "";
+    show($("#stations"));
     return;
   }
   // Default: the station the user picked for this place, else the nearest one with a recent temperature.
@@ -297,12 +301,6 @@ function pickStation(id) {
 function renderStations() {
   const { loc, stations, metric } = OBS, tz = tzOf(loc);
   const s = stations.find((x) => x.id === OBS.sel), { last } = s.sum;
-
-  // One-line summary in the "Now" card.
-  const nowEl = $("#obs");
-  if (nowEl) nowEl.innerHTML = last && last.temp != null
-    ? `Observed <strong>${fx(last.temp, 1)}°</strong> at ${esc(s.name)} (${s.d.toFixed(s.d < 10 ? 1 : 0)} km away), ${time(last.t, tz)} · <a href="#stations">station readings ↓</a>`
-    : `<a href="#stations">Station readings ↓</a>`;
 
   $("#stn").innerHTML = stations.map((x) =>
     `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.name)} · ${x.d.toFixed(x.d < 10 ? 1 : 0)} km</option>`).join("");
@@ -429,14 +427,14 @@ function initStations() {
   $("#stn").addEventListener("change", (e) => pickStation(e.target.value));
   $("#stn-list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-stn]");
-    if (b) { pickStation(b.dataset.stn); $("#stations").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (b) { pickStation(b.dataset.stn); $("#v-obs").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
   $("#obs-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-m]");
     if (b && OBS) { OBS.metric = b.dataset.m; renderStations(); }
   });
   let t;
-  addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { if (OBS && !$("#stations").hidden) renderStations(); }, 150); });
+  addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { if (OBS && OBS.loc && view === "obs") renderStations(); }, 150); });
 }
 
 function renderHours(loc, hours) {
@@ -557,23 +555,65 @@ function initStrip() {
 }
 
 // ---------- main flow ----------
-async function select(loc, { push = true } = {}) {
+function setView(v) {
+  view = v;
+  show($("#v-forecast"), v === "forecast");
+  show($("#v-obs"), v === "obs");
+  $("#tab-forecast").toggleAttribute("aria-current", v === "forecast");
+  $("#tab-obs").toggleAttribute("aria-current", v === "obs");
+  if (v === "forecast") $("#tab-forecast").setAttribute("aria-current", "page");
+  else $("#tab-obs").setAttribute("aria-current", "page");
+  if (current) {
+    $("#tab-forecast").href = hashFor(current, "forecast");
+    $("#tab-obs").href = hashFor(current, "obs");
+    document.title = `${current.local} ${v === "obs" ? "observations" : "forecast"}: Open IPMA weather`;
+    renderFavs();
+  }
+}
+
+async function select(loc, { push = true, v = view } = {}) {
   if (!loc) return;
   const my = ++seq;
+  const samePlace = current === loc;
   current = loc;
   store.set(LS.last, loc.globalIdLocal);
-  if (push && location.hash !== `#${loc.globalIdLocal}`) history.replaceState(null, "", `#${loc.globalIdLocal}`);
+  setView(v);
+  if (push && location.hash !== hashFor(loc)) history.replaceState(null, "", hashFor(loc));
   $("#loc").value = "";
   $("#loc").placeholder = loc.label;
-  document.title = `${loc.local}: Open IPMA weather`;
   $("#name").textContent = loc.local;
   $("#sub").textContent = `${REGION[loc.idRegiao] || ""} · warning area ${loc.idAreaAviso}`;
   show($("#place"));
-  renderFavs();
-  status(`Loading the forecast for ${loc.local}…`);
+  status("");
+  if (!samePlace) obsFor = fcFor = null;
+  if (v === "obs") loadObservations(loc, my);
+  else loadForecast(loc, my);
+}
+
+// Station observations load only when that view is open (the file is about 1 MB).
+function loadObservations(loc, my) {
+  if (obsFor === loc) return;
   OBS = OBS && { metric: OBS.metric }; // keep the chosen chart tab, drop the old place's stations
   show($("#stations"), false);
+  status(`Loading station readings near ${loc.local}…`);
+  Promise.all([
+    once("stations", () => getJSON("open-data/observation/meteorology/stations/stations.json"), 24 * 3600e3),
+    once("obs", () => getJSON("open-data/observation/meteorology/stations/observations.json", { timeout: 30000 })),
+  ]).then(([st, obs]) => {
+    if (my !== seq) return;
+    status("");
+    obsFor = loc;
+    loadedAt = Date.now();
+    renderObs(loc, my, st, obs);
+  }).catch((e) => {
+    if (my !== seq) return;
+    status(`Couldn't load station readings (${e.message}). IPMA's server is sometimes slow; try again in a moment.`);
+  });
+}
 
+async function loadForecast(loc, my) {
+  if (fcFor === loc) return; // already showing (switching back from observations)
+  status(`Loading the forecast for ${loc.local}…`);
   const forecastP = getJSON(`public-data/forecast/aggregate/${loc.globalIdLocal}.json`);
   const warnP = once("warn", () => getJSON("public-data/warnings/warnings_www.json")).then((w) => w.data || w).catch(() => null);
   const fireP = fireRisk(loc).catch(() => null);
@@ -582,12 +622,13 @@ async function select(loc, { push = true } = {}) {
   try { recs = await forecastP; } catch (e) {
     if (my !== seq) return;
     status(`Couldn't load the forecast for ${loc.local} (${e.message}). IPMA's server is sometimes slow; try again in a moment.`);
-    for (const s of ["#now", "#hourly", "#stations", "#daily", "#extras", "#warnings"]) show($(s), false);
+    for (const s of ["#now", "#hourly", "#daily", "#extras", "#warnings"]) show($(s), false);
     return;
   }
   if (my !== seq) return;
   status("");
   loadedAt = Date.now();
+  fcFor = loc;
   const hours = pickHourly(recs);
   renderNow(loc, hours);
   renderHours(loc, hours);
@@ -598,15 +639,6 @@ async function select(loc, { push = true } = {}) {
 
   warnP.then((w) => { if (my === seq) renderWarnings(loc, w); });
   fireP.then((f) => { if (my === seq) renderExtras(loc, days, hours, f); });
-  Promise.all([
-    once("stations", () => getJSON("open-data/observation/meteorology/stations/stations.json"), 24 * 3600e3),
-    once("obs", () => getJSON("open-data/observation/meteorology/stations/observations.json", { timeout: 30000 })),
-  ]).then(([st, obs]) => renderObs(loc, my, st, obs))
-    .catch(() => {
-      if (my !== seq) return;
-      if ($("#obs")) $("#obs").textContent = "Station observations are unavailable right now.";
-      show($("#stations"), false);
-    });
 }
 
 function locate() {
@@ -664,7 +696,10 @@ async function showVersion() {
   });
 }
 
-function fromHash() { return byId.get(Number(location.hash.slice(1))); }
+function fromHash() {
+  const h = location.hash.slice(1), v = h.endsWith(OBS_SUFFIX) ? "obs" : "forecast";
+  return { loc: byId.get(Number(h.replace(OBS_SUFFIX, ""))), v };
+}
 
 (async function init() {
   showVersion();
@@ -684,10 +719,14 @@ function fromHash() { return byId.get(Number(location.hash.slice(1))); }
   $("#star").addEventListener("click", toggleFav);
   initStrip();
   initStations();
-  addEventListener("hashchange", () => { const l = fromHash(); if (l && l !== current) select(l, { push: false }); });
+  addEventListener("hashchange", () => {
+    const { loc, v } = fromHash();
+    if (loc && (loc !== current || v !== view)) select(loc, { push: false, v });
+  });
   // Refresh when the tab comes back after a while (IPMA updates hourly at most).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) select(current, { push: false });
+    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = null; select(current, { push: false }); }
   });
-  select(fromHash() || byId.get(store.get(LS.last)) || byId.get(DEFAULT_ID) || LOCS[0]);
+  const start = fromHash();
+  select(start.loc || byId.get(store.get(LS.last)) || byId.get(DEFAULT_ID) || LOCS[0], { v: start.v });
 })();

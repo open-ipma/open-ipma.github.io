@@ -28,7 +28,7 @@ button { font:inherit; cursor:pointer; border:1px solid var(--line); background:
 button:hover { border-color:var(--accent); }
 
 main, #favs, footer { max-width:56rem; margin:0 auto; padding:0 1rem; }
-main > section { margin-top:1rem; }
+main > section, #v-forecast > section, #v-obs > section { margin-top:1rem; }
 #favs { display:flex; gap:.4rem; flex-wrap:wrap; padding-top:.8rem; }
 .chip { text-decoration:none; font-size:.85rem; padding:.2rem .7rem; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
 .chip.on { border-color:var(--accent); color:var(--accent); }
@@ -46,8 +46,6 @@ main > section { margin-top:1rem; }
 .facts { display:flex; gap:1.5rem; flex-wrap:wrap; margin:1rem 0 0; }
 .facts dt { font-size:.8rem; color:var(--muted); }
 .facts dd { margin:0; font-weight:600; }
-.obs { margin-top:.9rem; padding-top:.7rem; border-top:1px solid var(--line); }
-.obs strong { color:var(--fg); }
 
 .warnings { border-radius:14px; padding:1rem; background:var(--card); border:1px solid var(--line); border-left:6px solid var(--yellow); }
 .warnings.lvl-orange { border-left-color:var(--orange); }
@@ -109,8 +107,15 @@ main > section { margin-top:1rem; }
 #issued { margin:1rem 0 0; }
 footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85rem; }
 
+/* Forecast / Observations views */
+.views { display:flex; gap:.3rem; margin-top:.8rem; border-bottom:1px solid var(--line); }
+.views a { text-decoration:none; color:var(--muted); font-weight:600; padding:.4rem .9rem; border-bottom:3px solid transparent; margin-bottom:-1px; }
+.views a:hover { color:var(--fg); }
+.views a[aria-current] { color:var(--accent); border-bottom-color:var(--accent); }
+#v-obs > p { margin:1rem 0 0; }
+
 /* Station observations */
-#stations { scroll-margin-top:4.5rem; }
+#v-obs { scroll-margin-top:4.5rem; }
 .obs-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem .8rem; }
 .obs-head h2 { margin:0; }
 #stn { font:inherit; font-size:.9rem; max-width:100%; padding:.3rem .6rem; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--fg); }

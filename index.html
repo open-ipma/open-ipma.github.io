@@ -31,7 +31,13 @@
       <button id="star" type="button" aria-pressed="false" title="Save this place">☆</button>
     </div>
     <p id="sub" class="muted"></p>
+    <nav class="views" aria-label="View">
+      <a id="tab-forecast" href="#" aria-current="page">Forecast</a>
+      <a id="tab-obs" href="#">Observations</a>
+    </nav>
   </section>
+
+  <div id="v-forecast">
 
   <section id="warnings" hidden></section>
 
@@ -48,9 +54,20 @@
     <div class="strip-wrap"><div class="strip" id="hours" tabindex="0" aria-label="Hourly forecast"></div></div>
   </section>
 
+  <section id="daily" hidden>
+    <h2>10 days</h2>
+    <ol class="days" id="days"></ol>
+  </section>
+
+  <section id="extras" class="tiles" hidden></section>
+
+  <p id="issued" class="muted small"></p>
+  </div>
+
+  <div id="v-obs" hidden>
   <section id="stations" class="card" hidden>
     <div class="obs-head">
-      <h2>Observed at weather stations</h2>
+      <h2>Weather station readings</h2>
       <label class="sr" for="stn">Station</label>
       <select id="stn"></select>
     </div>
@@ -69,14 +86,8 @@
       <tbody id="stn-list"></tbody></table></div>
   </section>
 
-  <section id="daily" hidden>
-    <h2>10 days</h2>
-    <ol class="days" id="days"></ol>
-  </section>
-
-  <section id="extras" class="tiles" hidden></section>
-
-  <p id="issued" class="muted small"></p>
+    <p class="muted small">Hourly readings from IPMA's automatic weather stations, last 24 hours. Times are local.</p>
+  </div>
 </main>
 
 <footer>
