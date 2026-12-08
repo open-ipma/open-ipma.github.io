@@ -7,7 +7,7 @@ const DEFAULT_ID = 1110600; // Lisboa
 const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn", recent: "oi.recent", alerts: "oi.alerts" };
 // The push alerts service (worker/ in this repo, on Cloudflare). Empty hides the Alerts card.
 // localStorage "oi.pushApi" overrides it, for testing against a local `wrangler dev`.
-const PUSH_API = (() => { try { return localStorage.getItem("oi.pushApi"); } catch { return null; } })() || "";
+const PUSH_API = (() => { try { return localStorage.getItem("oi.pushApi"); } catch { return null; } })() || "https://open-ipma-alerts.halves.workers.dev";
 
 // Weather type names (idTipoTempo / idWeatherType) are in i18n.js, from open-data/weather-type-classe.json.
 const TYPE = (code) => T().types[code] || "";
