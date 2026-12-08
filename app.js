@@ -1116,7 +1116,15 @@ function fromHash() {
   return { loc: byId.get(Number(h.slice(0, h.length - VIEWS[v].suffix.length))), v };
 }
 
+// ---------- install / offline ----------
+// sw.js caches the app and the last IPMA responses, so an installed app opens without a connection.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+function showOffline() { $("#offline").hidden = navigator.onLine; }
+addEventListener("online", () => { showOffline(); if (current) { fcFor = obsFor = WARN = null; memo.clear(); select(current, { push: false }); } });
+addEventListener("offline", showOffline);
+
 (async function init() {
+  showOffline();
   showVersion();
   try {
     await loadLocations();
