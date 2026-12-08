@@ -20,8 +20,9 @@ The GitHub Action `.github/workflows/deploy-alerts-worker.yml` deploys on every 
 
 1. A free Cloudflare account. Open **Workers & Pages** once so Cloudflare gives the account a `workers.dev` subdomain.
 2. An API token: **My Profile → API Tokens → Create Token → Edit Cloudflare Workers** template, then **+ Add more**: Account · D1 · Edit. Copy the token.
-3. Your Account ID (Workers & Pages overview, right-hand column).
-4. In this repository: **Settings → Secrets and variables → Actions → New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. In this repository: **Settings → Secrets and variables → Actions → New repository secret** named `CLOUDFLARE_API_TOKEN`.
+
+The account ID is in `wrangler.toml` (it isn't secret).
 
 The Worker is then at `https://open-ipma-alerts.<subdomain>.workers.dev`. Put that URL in `PUSH_API` at the top of `app.js` to show the Alerts card.
 
