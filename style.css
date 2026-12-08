@@ -2,9 +2,10 @@
   --fg:#17212b; --muted:#5b6770; --bg:#eef3f8; --card:#fff; --line:#dbe3ea; --accent:#0a6ebd;
   --yellow:#f5c400; --orange:#f28c00; --red:#d7263d; --bar:linear-gradient(90deg,#5aa9e6,#f6c343,#f07c3c);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --fg:#e3e8ec; --muted:#9aa7b1; --bg:#101417; --card:#1a2025; --line:#2c343a; --accent:#5fb1f0; }
-}
+/* Theme: html[data-theme] is "light" or "dark", set before first paint by the script in index.html's <head>
+   (from the Auto/Light/Dark choice; Auto follows the system). */
+:root { color-scheme:light; }
+:root[data-theme="dark"] { color-scheme:dark; --fg:#e3e8ec; --muted:#9aa7b1; --bg:#101417; --card:#1a2025; --line:#2c343a; --accent:#5fb1f0; }
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; }
 body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:var(--bg); }
@@ -214,7 +215,7 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
 
 /* Map view */
 :root { --land:#fbfcfd; --land-line:#bfcad4; --sea:#d4e5f3; --neigh:#e7eaed; }
-@media (prefers-color-scheme: dark) { :root { --land:#36414a; --land-line:#1a2025; --sea:#141d24; --neigh:#232a30; } }
+:root[data-theme="dark"] { --land:#36414a; --land-line:#1a2025; --sea:#141d24; --neigh:#232a30; }
 #v-map > p { margin:1rem 0 0; }
 #v-map > section { margin-top:1rem; }
 .map-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
@@ -393,4 +394,20 @@ html.app-mode #loc, html.app-mode #stn { font-size:16px; }
   body.picking .refresh { display:none; }
 }
 .refresh.stale { color:#a15c00; }
-@media (prefers-color-scheme: dark) { .refresh.stale { color:#f0b45a; } }
+[data-theme="dark"] .refresh.stale { color:#f0b45a; }
+
+/* Theme button: one round icon button right of the language switch. Tapping cycles Auto → Light → Dark. */
+.theme { display:flex; flex:none; align-items:center; justify-content:center; width:1.75rem; height:1.75rem; padding:0; margin-left:-.4rem;
+  border:1px solid var(--line); border-radius:50%; background:var(--bg); color:var(--muted); -webkit-tap-highlight-color:transparent; }
+.theme:hover { color:var(--fg); }
+.theme svg { width:1rem; height:1rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.theme svg .fill { fill:currentColor; stroke:none; }
+.theme:not([data-pref="auto"]) { color:var(--fg); }
+@media (max-width: 560px) {
+  /* Phones: the first row is full (brand, refresh, PT|EN), so the button sits at the end of the search row. */
+  .theme { order:4; width:2.35rem; height:2.35rem; margin-left:-.4rem; }
+  .theme svg { width:1.15rem; height:1.15rem; }
+  #pick { flex-basis:calc(100% - 3rem); }
+  body.picking #pick { flex-basis:100%; }
+  body.picking .theme { display:none; }
+}

@@ -1386,12 +1386,40 @@ function showOffline() { $("#offline").hidden = navigator.onLine; }
 addEventListener("online", () => { showOffline(); if (current) { fcFor = obsFor = WARN = null; refreshFailed = false; forget(); select(current, { push: false }); } });
 addEventListener("offline", showOffline);
 
+// ---------- theme ----------
+// Auto (follow the device), Light or Dark, in localStorage "oi.theme". The <head> script in index.html
+// applies it before first paint (window.oiTheme); this keeps the header button in step.
+const THEMES = ["auto", "light", "dark"];
+function showTheme() {
+  const b = $("#theme"), p = document.documentElement.getAttribute("data-theme-pref") || "auto";
+  b.dataset.pref = p;
+  for (const svg of b.querySelectorAll("svg")) svg.toggleAttribute("hidden", svg.dataset.icon !== p);
+  const label = T().themeLabel(T().themeNames[p]);
+  b.title = label;
+  b.setAttribute("aria-label", label);
+}
+function cycleTheme() {
+  const p = THEMES[(THEMES.indexOf($("#theme").dataset.pref) + 1) % THEMES.length];
+  try { p === "auto" ? localStorage.removeItem("oi.theme") : localStorage.setItem("oi.theme", p); } catch { /* private mode */ }
+  if (window.oiTheme) window.oiTheme();
+  // Without storage (private mode) the choice still applies to this page.
+  if (document.documentElement.getAttribute("data-theme-pref") !== p) {
+    const dark = p === "dark" || (p === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme-pref", p);
+    const c = document.querySelector('meta[name="theme-color"]');
+    if (c) c.content = dark ? "#1a2025" : "#ffffff";
+  }
+  showTheme();
+}
+
 // ---------- language ----------
 function setLang(l) {
   if (l === LANG || !STR[l]) return;
   LANG = l;
   try { localStorage.setItem("oi.lang", l); } catch { /* private mode */ }
   applyStatic();
+  showTheme();
   showOffline();
   showVersion();
   fetchedAt();
@@ -1410,6 +1438,9 @@ function setLang(l) {
 (async function init() {
   applyStatic();
   for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => setLang(b.dataset.lang));
+  showTheme();
+  $("#theme").addEventListener("click", cycleTheme);
+  addEventListener("storage", (e) => { if (e.key === "oi.theme") showTheme(); });
   showOffline();
   showVersion();
   try {
