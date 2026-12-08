@@ -354,3 +354,5 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
   .refresh { order:2; }
   body.picking .refresh { display:none; }
 }
+.refresh.stale { color:#a15c00; }
+@media (prefers-color-scheme: dark) { .refresh.stale { color:#f0b45a; } }
