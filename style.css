@@ -358,6 +358,12 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
   .tabbar { padding-bottom:calc(.95rem + env(safe-area-inset-bottom)); }
 }
 
+/* Home Screen app (html.app-mode, set in app.js): pan only, so no pinch or double-tap zoom.
+   :where() keeps this at zero specificity, so narrower rules such as the chart's pan-y still win.
+   Form fields stay at 16px or more, or iOS zooms in when one is focused. */
+:where(html.app-mode, html.app-mode *) { touch-action:pan-x pan-y; }
+html.app-mode #loc, html.app-mode #stn { font-size:16px; }
+
 /* Language switch: a small PT | EN segmented control at the right of the header. */
 .lang { display:flex; flex:none; margin-left:auto; padding:2px; border:1px solid var(--line); border-radius:999px; background:var(--bg); }
 .lang button { border:0; background:none; padding:.12rem .5rem; font-size:.75rem; font-weight:700; letter-spacing:.03em; color:var(--muted); border-radius:999px; }
