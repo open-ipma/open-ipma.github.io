@@ -3,8 +3,8 @@
 //   falling back to the last copy when offline or when the network takes more than 4 s.
 // - IPMA API data: network first, falling back to the last response, so the last forecast opens offline.
 // Requests with an explicit cache mode (the footer's version check) pass straight through.
-const SHELL = "shell-v1", DATA = "data-v1";
-const FILES = ["./", "index.html", "style.css", "app.js", "map-data.js", "manifest.webmanifest",
+const SHELL = "shell-v2", DATA = "data-v1";
+const FILES = ["./", "index.html", "style.css", "app.js", "i18n.js", "map-data.js", "manifest.webmanifest",
   "favicon.ico", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
