@@ -24,7 +24,7 @@ The GitHub Action `.github/workflows/deploy-alerts-worker.yml` deploys on every 
 
 The account ID is in `wrangler.toml` (it isn't secret).
 
-The Worker is then at `https://open-ipma-alerts.<subdomain>.workers.dev`. Put that URL in `PUSH_API` at the top of `app.js` to show the Alerts card.
+The Worker is then at `https://open-ipma-alerts.<subdomain>.workers.dev`. It is set as `PUSH_API` at the top of `app.js` (live: <https://open-ipma-alerts.halves.workers.dev>).
 
 Free plan usage: 288 cron runs a day, each one IPMA request and a few D1 queries, well within the limits.
 
