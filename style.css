@@ -86,7 +86,8 @@ main > section, #v-forecast > section, #v-obs > section { margin-top:1rem; }
 .strip-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; }
 .strip-head h2 { margin:0; }
 .strip-nav { display:flex; gap:.3rem; }
-.strip-nav button { width:2rem; height:2rem; padding:0; font-size:1.2rem; line-height:1; }
+.strip-nav button { width:2rem; height:2rem; padding:0; display:inline-flex; align-items:center; justify-content:center; line-height:0; }
+.strip-nav svg { display:block; width:1rem; height:1rem; }
 .strip-nav button:disabled { opacity:.35; cursor:default; border-color:var(--line); }
 @media (hover:none) { .strip-nav { display:none; } }
 .strip-wrap { position:relative; }
