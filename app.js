@@ -4,7 +4,7 @@
 
 const API = "https://api.ipma.pt/";
 const DEFAULT_ID = 1110600; // Lisboa
-const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn" };
+const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn", recent: "oi.recent" };
 
 // Weather types (idTipoTempo / idWeatherType), English, from open-data/weather-type-classe.json.
 const TYPES = {
@@ -93,7 +93,7 @@ function sunTimes(day, lat, lon) {
 }
 
 // ---------- state ----------
-let LOCS = [], byId = new Map(), byName = new Map(), current = null, loadedAt = 0, seq = 0;
+let LOCS = [], byId = new Map(), current = null, loadedAt = 0, seq = 0;
 // Two separate views per place: the forecast, and station observations (#<id>/observations).
 let view = "forecast", obsFor = null, fcFor = null;
 const VIEWS = { forecast: { suffix: "", title: "forecast" }, obs: { suffix: "/observations", title: "observations" },
@@ -114,6 +114,29 @@ function icon(code, when, loc) {
 }
 
 // ---------- locations ----------
+// idDistrito: mainland districts 1-18, Madeira 31-32, Azores islands 41-49 (see open-data/distrits-islands.json).
+const DISTRICT = {
+  1: "Aveiro", 2: "Beja", 3: "Braga", 4: "Bragança", 5: "Castelo Branco", 6: "Coimbra", 7: "Évora", 8: "Faro", 9: "Guarda",
+  10: "Leiria", 11: "Lisboa", 12: "Portalegre", 13: "Porto", 14: "Santarém", 15: "Setúbal", 16: "Viana do Castelo",
+  17: "Vila Real", 18: "Viseu", 31: "Madeira", 32: "Porto Santo", 41: "Santa Maria", 42: "São Miguel", 43: "Terceira",
+  44: "Graciosa", 45: "São Jorge", 46: "Pico", 47: "Faial", 48: "Flores", 49: "Corvo",
+};
+// Where a place is, in a few words: "Faro district", "Porto Santo, Madeira", "Terceira, Azores".
+function areaOf(l) {
+  const d = DISTRICT[l.idDistrito];
+  if (l.idRegiao === 1) return d ? `${d} district` : "Mainland";
+  const r = REGION[l.idRegiao];
+  return d && d !== r ? `${d}, ${r}` : r || "";
+}
+// Browse groups: the 18 mainland districts, then Madeira and the Azores as one group each.
+const groupOf = (l) => (l.idRegiao === 1 ? `d${l.idDistrito}` : `r${l.idRegiao}`);
+// Accent- and punctuation-insensitive form, one output character per input character (so matches can be highlighted).
+const fold = (s) => [...s].map((c) => {
+  const b = c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return /^[a-z0-9]$/.test(b) ? b : " ";
+}).join("");
+const words = (s) => fold(s).split(" ").filter(Boolean);
+
 async function loadLocations() {
   const cached = store.get(LS.locs);
   let locs = cached && Date.now() - cached.t < 7 * 864e5 ? cached.locs : null;
@@ -128,25 +151,19 @@ async function loadLocations() {
   }
   LOCS = locs.map((l) => ({ ...l, lat: Number(l.latitude), lon: Number(l.longitude) }))
     .sort((a, b) => a.local.localeCompare(b.local, "pt"));
-  // Some names repeat across regions; add the region to make datalist entries unique.
+  // Names are unique today; if IPMA ever repeats one, add where it is.
   const counts = {};
   for (const l of LOCS) counts[l.local] = (counts[l.local] || 0) + 1;
   for (const l of LOCS) {
-    l.label = counts[l.local] > 1 ? `${l.local} (${REGION[l.idRegiao] || l.idDistrito})` : l.local;
+    l.label = counts[l.local] > 1 ? `${l.local} (${areaOf(l)})` : l.local;
+    l.area = areaOf(l);
+    l.key = words(l.local).join(" ");
+    l.words = words(l.local);
+    l.awords = words(l.area);
+    l.beach = /^praia\b/i.test(l.local);
     byId.set(l.globalIdLocal, l);
-    byName.set(l.label.toLocaleLowerCase("pt"), l);
   }
-  $("#locs").innerHTML = LOCS.map((l) => `<option value="${esc(l.label)}"></option>`).join("");
 }
-
-const findByName = (s) => {
-  const q = s.trim().toLocaleLowerCase("pt");
-  if (!q) return null;
-  if (byName.has(q)) return byName.get(q);
-  const plain = (x) => x.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt");
-  const pq = plain(q);
-  return LOCS.find((l) => plain(l.label) === pq) || LOCS.find((l) => plain(l.label).startsWith(pq)) || null;
-};
 
 function nearest(lat, lon) {
   let best = null, bd = Infinity;
@@ -173,6 +190,179 @@ function toggleFav() {
   const id = current.globalIdLocal, f = favs();
   store.set(LS.favs, f.includes(id) ? f.filter((x) => x !== id) : [...f, id]);
   renderFavs();
+}
+
+// ---------- place picker ----------
+// A search panel under the header field: a dropdown on desktop, a full-screen sheet on phones.
+// Empty query: use my location, saved and recent places (with the temperature now), and browse by district.
+// Typing: accent-insensitive word-prefix search over place names, then places in a matching district.
+const PK = { open: false, group: null, active: -1, geo: "" };
+const recents = () => store.get(LS.recent, []);
+function remember(loc) {
+  store.set(LS.recent, [loc.globalIdLocal, ...recents().filter((id) => id !== loc.globalIdLocal)].slice(0, 8));
+}
+
+// Temperature and sky for this hour, for saved and recent rows (same file as the forecast, kept 30 minutes).
+const nowAt = (l) => once(`now${l.globalIdLocal}`, () => getJSON(`public-data/forecast/aggregate/${l.globalIdLocal}.json`))
+  .then((recs) => pickHourly(recs)[0] || null);
+
+function hl(name, toks) {
+  if (!toks.length) return esc(name);
+  const f = fold(name), on = new Array(f.length).fill(false);
+  for (const t of toks) {
+    for (let i = f.indexOf(t); i >= 0; i = f.indexOf(t, i + 1)) {
+      if (i === 0 || f[i - 1] === " ") { for (let j = i; j < i + t.length; j++) on[j] = true; break; }
+    }
+  }
+  const cs = [...name];
+  let out = "", open = false;
+  cs.forEach((c, i) => {
+    if (on[i] !== open) { out += on[i] ? "<mark>" : "</mark>"; open = on[i]; }
+    out += esc(c);
+  });
+  return out + (open ? "</mark>" : "");
+}
+
+function row(l, { toks = [], temp = false, area = true } = {}) {
+  const on = current && current.globalIdLocal === l.globalIdLocal;
+  return `<a class="pk-opt pk-row${on ? " on" : ""}" role="option" id="pk-${l.globalIdLocal}" href="#${l.globalIdLocal}" data-id="${l.globalIdLocal}">
+    <span class="pk-n">${hl(l.local, toks)}${favs().includes(l.globalIdLocal) ? ' <span class="pk-star" aria-label="saved">★</span>' : ""}</span>
+    ${area ? `<span class="pk-a">${esc(l.area)}</span>` : ""}
+    ${temp ? `<span class="pk-t" data-now="${l.globalIdLocal}" aria-hidden="true"></span>` : ""}</a>`;
+}
+const section = (title, body, extra = "") => `<div role="group" aria-label="${esc(title)}" class="pk-sec"><h3>${esc(title)}${extra}</h3>${body}</div>`;
+
+function search(q) {
+  const toks = words(q), key = toks.join(" ");
+  const hasAll = (ws) => toks.every((t) => ws.some((w) => w.startsWith(t)));
+  const named = [], inArea = [];
+  for (const l of LOCS) {
+    let s = -1;
+    if (l.key === key) s = 0;
+    else if (l.key.startsWith(key)) s = 1;
+    else if (hasAll(l.words)) s = 2;
+    else if (l.key.includes(key)) s = 3;
+    else if (hasAll([...l.words, ...l.awords])) { inArea.push(l); continue; }
+    if (s >= 0) named.push([s, l]);
+  }
+  named.sort((a, b) => a[0] - b[0] || a[1].beach - b[1].beach || a[1].local.localeCompare(b[1].local, "pt"));
+  inArea.sort((a, b) => a.beach - b.beach || a.local.localeCompare(b.local, "pt"));
+  return { toks, named: named.map((x) => x[1]), inArea };
+}
+
+function renderPicker() {
+  const box = $("#picker"), q = $("#loc").value.trim();
+  let html = "";
+  if (q) {
+    const { toks, named, inArea } = search(q);
+    if (named.length) html += section(named.length === 1 ? "1 place" : `${named.length} places`, named.slice(0, 40).map((l) => row(l, { toks })).join(""));
+    if (inArea.length) {
+      const areas = [...new Set(inArea.map((l) => l.area))];
+      html += section(areas.length === 1 ? `In ${areas[0]}` : "In matching areas", inArea.slice(0, 60).map((l) => row(l, { toks })).join(""));
+    }
+    if (!html) html = `<p class="pk-empty">No forecast place matches “${esc(q)}”. IPMA forecasts ${LOCS.length} places, mostly municipalities and beaches; try the nearest town.</p>`;
+  } else if (PK.group) {
+    const list = LOCS.filter((l) => groupOf(l) === PK.group), first = list[0];
+    const name = PK.group[0] === "d" ? `${DISTRICT[first.idDistrito]} district` : REGION[first.idRegiao];
+    const towns = list.filter((l) => !l.beach), beaches = list.filter((l) => l.beach);
+    html = `<button type="button" class="pk-opt pk-back" id="pk-back" role="option">‹ All districts</button>
+      <h2 class="pk-title">${esc(name)} <span class="muted">${list.length} places</span></h2>` +
+      section(beaches.length ? "Towns" : "Places", towns.map((l) => row(l, { area: first.idRegiao !== 1 })).join("")) +
+      (beaches.length ? section("Beaches", beaches.map((l) => row(l, { area: false })).join("")) : "");
+  } else {
+    const saved = favs().map((id) => byId.get(id)).filter(Boolean);
+    const recent = recents().map((id) => byId.get(id)).filter((l) => l && !saved.includes(l)).slice(0, 5);
+    html = `<button type="button" class="pk-opt pk-row pk-geo" id="pk-geo" role="option">
+        <span class="pk-n">📍 Use my location</span><span class="pk-a">${esc(PK.geo || "Opens the nearest forecast place")}</span></button>`;
+    if (saved.length) html += section("Saved", saved.map((l) => row(l, { temp: true })).join(""));
+    if (recent.length) html += section("Recent", recent.map((l) => row(l, { temp: true })).join(""),
+      ` <button type="button" class="pk-clear" id="pk-clear">Clear</button>`);
+    const groups = new Map();
+    for (const l of LOCS) { const g = groupOf(l); groups.set(g, (groups.get(g) || 0) + 1); }
+    const order = [...groups.keys()].sort((a, b) => (a[0] === b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : a[0] === "d" ? -1 : 1));
+    const gname = (g) => (g[0] === "d" ? DISTRICT[g.slice(1)] : REGION[g.slice(1)]);
+    html += section("Browse by district", `<div class="pk-grid">${order.sort((a, b) => (a[0] !== b[0] ? (a[0] === "d" ? -1 : 1) : gname(a).localeCompare(gname(b), "pt")))
+      .map((g) => `<button type="button" class="pk-opt pk-dist" role="option" id="pk-g${g}" data-group="${g}">${esc(gname(g))} <span>${groups.get(g)}</span></button>`).join("")}</div>`);
+  }
+  box.innerHTML = html;
+  PK.active = -1;
+  $("#loc").removeAttribute("aria-activedescendant");
+  for (const el of box.querySelectorAll("[data-now]")) {
+    const l = byId.get(Number(el.dataset.now));
+    nowAt(l).then((r) => {
+      if (r) el.innerHTML = `${icon(r.idTipoTempo, utc(r.dataPrev), l)} <b>${round(num(r.tMed))}°</b>`;
+    }).catch(() => {});
+  }
+}
+
+function openPicker() {
+  if (PK.open) return;
+  PK.open = true;
+  document.body.classList.add("picking");
+  $("#loc").setAttribute("aria-expanded", "true");
+  show($("#picker"));
+  renderPicker();
+}
+function closePicker({ blur = true } = {}) {
+  if (!PK.open) return;
+  PK.open = false; PK.group = null; PK.geo = "";
+  document.body.classList.remove("picking");
+  $("#loc").setAttribute("aria-expanded", "false");
+  $("#loc").removeAttribute("aria-activedescendant");
+  $("#loc").value = "";
+  show($("#picker"), false);
+  if (blur) $("#loc").blur();
+}
+function choose(l) {
+  if (!l) return;
+  closePicker();
+  select(l);
+}
+function moveActive(d) {
+  const opts = [...$("#picker").querySelectorAll(".pk-opt")];
+  if (!opts.length) return;
+  PK.active = Math.max(0, Math.min(opts.length - 1, PK.active + d));
+  opts.forEach((o, i) => o.classList.toggle("active", i === PK.active));
+  const el = opts[PK.active];
+  $("#loc").setAttribute("aria-activedescendant", el.id);
+  el.scrollIntoView({ block: "nearest" });
+}
+
+function initPicker() {
+  const input = $("#loc"), box = $("#picker");
+  input.disabled = false;
+  input.placeholder = `Search ${LOCS.length} places`;
+  input.addEventListener("focus", openPicker);
+  input.addEventListener("click", openPicker);
+  input.addEventListener("input", () => { openPicker(); PK.group = null; renderPicker(); box.scrollTop = 0; });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openPicker(); moveActive(e.key === "ArrowDown" ? 1 : -1); }
+    else if (e.key === "Escape") { e.preventDefault(); if (PK.group) { PK.group = null; renderPicker(); } else closePicker(); }
+  });
+  $("#pick").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const opts = [...box.querySelectorAll(".pk-opt")];
+    const el = opts[PK.active] || (input.value.trim() && box.querySelector(".pk-row[data-id]"));
+    if (el) el.click();
+  });
+  // Keep focus in the field while tapping inside the panel (so the phone keyboard doesn't flicker).
+  box.addEventListener("pointerdown", (e) => { if (e.target.closest(".pk-opt, .pk-clear")) e.preventDefault(); });
+  box.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-id]"), g = e.target.closest("[data-group]");
+    if (a) { e.preventDefault(); choose(byId.get(Number(a.dataset.id))); }
+    else if (g) { PK.group = g.dataset.group; renderPicker(); box.scrollTop = 0; }
+    else if (e.target.closest("#pk-back")) { PK.group = null; renderPicker(); }
+    else if (e.target.closest("#pk-clear")) { store.set(LS.recent, current ? [current.globalIdLocal] : []); renderPicker(); }
+    else if (e.target.closest("#pk-geo")) {
+      locate({
+        progress: () => { PK.geo = "Finding where you are…"; renderPicker(); },
+        done: (l) => choose(l),
+        fail: (msg) => { PK.geo = msg; renderPicker(); },
+      });
+    }
+  });
+  $("#pick-cancel").addEventListener("click", () => closePicker());
+  document.addEventListener("pointerdown", (e) => { if (PK.open && !e.target.closest("#pick")) closePicker({ blur: false }); });
 }
 
 // ---------- rendering ----------
@@ -801,12 +991,11 @@ async function select(loc, { push = true, v = view } = {}) {
   const samePlace = current === loc;
   current = loc;
   store.set(LS.last, loc.globalIdLocal);
+  remember(loc);
   setView(v);
   if (push && location.hash !== hashFor(loc)) history.replaceState(null, "", hashFor(loc));
-  $("#loc").value = "";
-  $("#loc").placeholder = loc.label;
   $("#name").textContent = loc.local;
-  $("#sub").textContent = `${REGION[loc.idRegiao] || ""} · warning area ${loc.idAreaAviso}`;
+  $("#sub").textContent = `${loc.area} · warning area ${loc.idAreaAviso}`;
   show($("#place"));
   status("");
   if (!samePlace) obsFor = fcFor = null;
@@ -865,12 +1054,13 @@ async function loadForecast(loc, my) {
   fireP.then((f) => { if (my === seq) renderExtras(loc, days, hours, f); });
 }
 
-function locate() {
-  if (!navigator.geolocation) { status("Your browser can't share its location."); return; }
-  status("Finding the nearest forecast location…");
+function locate({ progress, done, fail }) {
+  if (!navigator.geolocation) { fail("Your browser can't share its location."); return; }
+  progress();
   navigator.geolocation.getCurrentPosition(
-    (p) => select(nearest(p.coords.latitude, p.coords.longitude)),
-    (e) => status(`Couldn't get your location (${e.message}). Type a place name instead.`),
+    (p) => done(nearest(p.coords.latitude, p.coords.longitude)),
+    (e) => fail(e.code === 1 ? "Location access is off for this site. Search for a place instead."
+      : `Couldn't get your location (${e.message}). Search for a place instead.`),
     { timeout: 15000, maximumAge: 10 * 60e3 });
 }
 
@@ -942,13 +1132,7 @@ addEventListener("offline", showOffline);
     status(`Couldn't load the list of places from api.ipma.pt (${e.message}). Reload to try again.`);
     return;
   }
-  const input = $("#loc");
-  input.disabled = false;
-  input.placeholder = "Search 423 places";
-  const go = () => { const l = findByName(input.value); if (l) { select(l); input.blur(); } };
-  input.addEventListener("change", go);
-  $("#pick").addEventListener("submit", (e) => { e.preventDefault(); go(); });
-  $("#geo").addEventListener("click", locate);
+  initPicker();
   $("#star").addEventListener("click", toggleFav);
   initStrip();
   initStations();

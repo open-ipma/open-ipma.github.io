@@ -21,9 +21,40 @@ h3 { font-size:.85rem; margin:0 0 .3rem; color:var(--muted); font-weight:600; te
 .top { position:sticky; top:0; z-index:5; display:flex; gap:1rem; align-items:center; flex-wrap:wrap;
   padding:.7rem max(1rem, calc((100% - 56rem) / 2)); background:var(--card); border-bottom:1px solid var(--line); }
 .brand { font-weight:700; font-size:1.1rem; text-decoration:none; color:var(--fg); white-space:nowrap; }
-#pick { flex:1; display:flex; gap:.4rem; min-width:14rem; }
-#loc { flex:1; font:inherit; padding:.45rem .7rem; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--fg); min-width:0; }
+#pick { flex:1; display:flex; gap:.6rem; align-items:center; min-width:14rem; max-width:32rem; position:relative; }
+#pick .field { flex:1; position:relative; min-width:0; }
+#pick .field svg { position:absolute; left:.7rem; top:50%; width:1.05rem; height:1.05rem; transform:translateY(-50%); fill:none; stroke:var(--muted); stroke-width:2.2; stroke-linecap:round; pointer-events:none; }
+#loc { width:100%; font:inherit; padding:.45rem .8rem .45rem 2.1rem; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--fg); -webkit-appearance:none; appearance:none; }
 #loc::placeholder { color:var(--muted); }
+#loc:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+#pick-cancel { display:none; border:0; background:none; color:var(--accent); padding:.3rem 0; font-weight:600; }
+
+/* Place picker: a dropdown under the search field (desktop), a full-screen sheet (phones, below). */
+.picker { position:absolute; top:calc(100% + .5rem); left:0; right:0; min-width:22rem; max-height:min(34rem, 75vh); overflow:auto; overscroll-behavior:contain;
+  background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:0 12px 32px rgba(0,0,0,.18); padding:.4rem; z-index:8; }
+.pk-sec { margin-top:.5rem; }
+.pk-sec h3 { display:flex; align-items:center; justify-content:space-between; margin:.2rem .6rem .25rem; }
+.pk-row { display:grid; grid-template-columns:1fr auto; grid-template-areas:"n t" "a t"; column-gap:.8rem; align-items:center;
+  padding:.45rem .6rem; line-height:1.35; border-radius:10px; text-decoration:none; color:var(--fg); width:100%; text-align:left; border:0; background:none; }
+.pk-n { grid-area:n; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pk-a { grid-area:a; font-size:.8rem; color:var(--muted); }
+.pk-t { grid-area:t; font-size:1.05rem; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pk-t b { font-weight:500; }
+.pk-n mark { background:none; color:var(--accent); }
+.pk-star { color:#e0a800; font-size:.8rem; }
+.pk-row.on .pk-n { color:var(--accent); }
+.pk-opt:hover, .pk-opt.active { background:var(--bg); }
+.pk-opt.active { outline:2px solid var(--accent); outline-offset:-2px; }
+.pk-geo .pk-n { color:var(--accent); }
+.pk-clear { border:0; background:none; padding:0; font-size:.8rem; color:var(--accent); text-transform:none; letter-spacing:0; font-weight:600; }
+.pk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(9.5rem, 1fr)); gap:.35rem; padding:0 .3rem .3rem; }
+.pk-dist { display:flex; justify-content:space-between; align-items:baseline; gap:.4rem; border-radius:10px; padding:.45rem .7rem; background:var(--bg); border:1px solid transparent; text-align:left; }
+.pk-dist:hover { border-color:var(--accent); }
+.pk-dist span { color:var(--muted); font-size:.8rem; font-variant-numeric:tabular-nums; }
+.pk-back { border:0; background:none; color:var(--accent); font-weight:600; padding:.4rem .6rem; border-radius:10px; }
+.pk-title { margin:.3rem .6rem 0; font-size:1.2rem; color:var(--fg); }
+.pk-title .muted { font-size:.85rem; font-weight:400; }
+.pk-empty { margin:.6rem; color:var(--muted); }
 button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:999px; padding:.35rem .7rem; }
 button:hover { border-color:var(--accent); }
 
@@ -226,6 +257,18 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
 .near td:first-child { white-space:normal; min-width:8rem; }
 
 @media (max-width: 560px) {
+  /* Searching takes the whole screen, like a phone's own search sheet. */
+  body.picking { overflow:hidden; }
+  body.picking .top { position:fixed; inset:0; z-index:9; align-items:stretch; padding-bottom:0; }
+  body.picking .brand { display:none; }
+  body.picking #pick { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto 1fr; align-items:center; column-gap:.8rem; height:100%; }
+  body.picking #pick-cancel { display:block; }
+  .picker { position:static; grid-column:1 / -1; min-width:0; max-height:none; height:100%; margin:.6rem -1rem 0; padding:0 .5rem calc(1rem + env(safe-area-inset-bottom));
+    border:0; border-top:1px solid var(--line); border-radius:0; box-shadow:none; }
+  .pk-row { padding:.55rem .5rem; }
+  body.picking #pick { max-width:none; }
+  .pk-grid { grid-template-columns:1fr 1fr; }
+  #loc { font-size:16px; } /* 16px stops iOS zooming in on focus */
   /* Bottom tab bar replaces the inline view tabs. */
   .views { display:none; }
   body { padding-bottom:calc(4.2rem + env(safe-area-inset-bottom)); }
