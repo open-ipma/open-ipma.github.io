@@ -131,7 +131,7 @@ test("a new warning is pushed once, in the device's language, only to its areas 
   assert.match(a.body, /^Lisboa district, \w{3} \d\d:\d\d – \d\d:\d\d\. Precipitação por vezes forte\.$/);
   assert.equal(b.title, "🌧️ Aviso laranja: Precipitação");
   assert.equal(a.tag, "warn-LSB");
-  assert.equal(byDev.phone.headers.topic, "warn-LSB");
+  assert.equal(byDev.phone.headers.topic, undefined, "no Topic header (Apple rejects it)");
   console.log("  en:", a.title, "|", a.body, "\n  pt:", b.title, "|", b.body);
 
   await cron();

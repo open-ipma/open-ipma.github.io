@@ -64,13 +64,14 @@ export async function encrypt(payload, p256dh, auth) {
 }
 
 // Sends one push. Returns the push service's status: 201 is delivered, 404/410 mean the subscription is gone.
-export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, urgency = "high", topic, onResult }) {
+export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, urgency = "high", onResult }) {
   const body = await encrypt(JSON.stringify(payload), sub.p256dh, sub.auth);
   const headers = {
     "Content-Type": "application/octet-stream", "Content-Encoding": "aes128gcm",
     TTL: String(ttl), Urgency: urgency, Authorization: await vapidAuth(sub.endpoint, jwk, subject),
   };
-  if (topic) headers.Topic = topic; // a newer push with the same topic replaces an undelivered one
+  // No Topic header: Apple's push service answers 400 BadWebPushTopic to it. The notification's tag
+  // already makes a newer alert for the same area replace the older one on screen.
   const r = await fetch(sub.endpoint, { method: "POST", headers, body });
   if (onResult) await onResult(r.status, r.ok ? "" : (await r.text().catch(() => "")).slice(0, 200), new URL(sub.endpoint).host);
   return r.status;
