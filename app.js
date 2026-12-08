@@ -6,27 +6,14 @@ const API = "https://api.ipma.pt/";
 const DEFAULT_ID = 1110600; // Lisboa
 const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn", recent: "oi.recent" };
 
-// Weather types (idTipoTempo / idWeatherType), English, from open-data/weather-type-classe.json.
-const TYPES = {
-  0: "No information", 1: "Clear sky", 2: "Partly cloudy", 3: "Sunny intervals", 4: "Cloudy",
-  5: "High cloud", 6: "Showers", 7: "Light showers", 8: "Heavy showers", 9: "Rain",
-  10: "Light rain", 11: "Heavy rain", 12: "Intermittent rain", 13: "Intermittent light rain",
-  14: "Intermittent heavy rain", 15: "Drizzle", 16: "Mist", 17: "Fog", 18: "Snow",
-  19: "Thunderstorms", 20: "Showers and thunderstorms", 21: "Hail", 22: "Frost",
-  23: "Rain and thunderstorms", 24: "Convective clouds", 25: "Partly cloudy", 26: "Fog",
-  27: "Cloudy", 28: "Snow showers", 29: "Rain and snow", 30: "Rain and snow",
-};
+// Weather type names (idTipoTempo / idWeatherType) are in i18n.js, from open-data/weather-type-classe.json.
+const TYPE = (code) => T().types[code] || "";
 const ICON = { 1:"☀️", 2:"🌤️", 3:"⛅", 4:"☁️", 5:"🌥️", 6:"🌦️", 7:"🌦️", 8:"🌧️", 9:"🌧️", 10:"🌦️", 11:"🌧️", 12:"🌦️", 13:"🌦️", 14:"🌧️", 15:"🌦️", 16:"🌫️", 17:"🌫️", 18:"🌨️", 19:"🌩️", 20:"⛈️", 21:"🌨️", 22:"❄️", 23:"⛈️", 24:"☁️", 25:"🌤️", 26:"🌫️", 27:"☁️", 28:"🌨️", 29:"🌨️", 30:"🌨️" };
 const NIGHT_ICON = { 1:"🌙", 2:"🌙", 25:"🌙", 3:"☁️", 6:"🌧️", 7:"🌧️", 10:"🌧️", 12:"🌧️", 13:"🌧️", 15:"🌧️" };
-const WIND_CLASS = { 1: "Weak", 2: "Moderate", 3: "Strong", 4: "Very strong" };
 const OBS_DIR = { 0: "Calm", 1: "N", 2: "NE", 3: "E", 4: "SE", 5: "S", 6: "SW", 7: "W", 8: "NW", 9: "N" };
-const WARN_TYPE = {
-  "Agitação Marítima": "Rough sea", "Neve": "Snow", "Nevoeiro": "Fog", "Precipitação": "Rain",
-  "Tempo Frio": "Cold", "Tempo Quente": "Heat", "Trovoada": "Thunderstorms", "Vento": "Wind",
-};
+const warnType = (t) => T().warnTypes[t] || t;
 const WARN_RANK = { yellow: 1, orange: 2, red: 3 };
-const FIRE = { 1: "Low", 2: "Moderate", 3: "High", 4: "Very high", 5: "Maximum" };
-const REGION = { 1: "Mainland", 2: "Madeira", 3: "Azores" };
+const REGION = (id) => T().region[id];
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -96,12 +83,16 @@ function sunTimes(day, lat, lon) {
 let LOCS = [], byId = new Map(), current = null, loadedAt = 0, seq = 0;
 // Two separate views per place: the forecast, and station observations (#<id>/observations).
 let view = "forecast", obsFor = null, fcFor = null;
-const VIEWS = { forecast: { suffix: "", title: "forecast" }, obs: { suffix: "/observations", title: "observations" },
-  warn: { suffix: "/warnings", title: "weather warnings" }, map: { suffix: "/map", title: "map" } };
+const VIEWS = { forecast: { suffix: "" }, obs: { suffix: "/observations" }, warn: { suffix: "/warnings" }, map: { suffix: "/map" } };
 const hashFor = (loc, v = view) => `#${loc.globalIdLocal}${VIEWS[v].suffix}`;
 
 const tzOf = (loc) => (loc.idRegiao === 3 ? "Atlantic/Azores" : "Europe/Lisbon");
-const fmt = (d, tz, o) => d.toLocaleString("en-GB", { timeZone: tz, ...o });
+const fmt = (d, tz, o) => d.toLocaleString(T().locale, { timeZone: tz, ...o });
+// Short weekday and day + month. Portuguese uses the usual three-letter forms ("Ter", "8 dez").
+const wday = (d, tz) => LANG === "pt" ? PT_WD[new Date(ymd(d, tz) + "T12:00:00Z").getUTCDay()] : fmt(d, tz, { weekday: "short" });
+const wdayLong = (d, tz) => cap(fmt(d, tz, { weekday: "long" }));
+const dayMonth = (d, tz) => LANG === "pt" ? `${fmt(d, tz, { day: "numeric" })} ${fmt(d, tz, { month: "short" }).replace(".", "")}` : fmt(d, tz, { day: "numeric", month: "short" });
+const stamp = (d, tz) => fmt(d, tz, { dateStyle: "medium", timeStyle: "short" });
 const time = (d, tz) => fmt(d, tz, { hour: "2-digit", minute: "2-digit" });
 const ymd = (d, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
 
@@ -124,8 +115,8 @@ const DISTRICT = {
 // Where a place is, in a few words: "Faro district", "Porto Santo, Madeira", "Terceira, Azores".
 function areaOf(l) {
   const d = DISTRICT[l.idDistrito];
-  if (l.idRegiao === 1) return d ? `${d} district` : "Mainland";
-  const r = REGION[l.idRegiao];
+  if (l.idRegiao === 1) return d ? T().district(d) : T().mainland;
+  const r = REGION(l.idRegiao);
   return d && d !== r ? `${d}, ${r}` : r || "";
 }
 // Browse groups: the 18 mainland districts, then Madeira and the Azores as one group each.
@@ -155,13 +146,20 @@ async function loadLocations() {
   const counts = {};
   for (const l of LOCS) counts[l.local] = (counts[l.local] || 0) + 1;
   for (const l of LOCS) {
-    l.label = counts[l.local] > 1 ? `${l.local} (${areaOf(l)})` : l.local;
-    l.area = areaOf(l);
+    l.dup = counts[l.local] > 1;
     l.key = words(l.local).join(" ");
     l.words = words(l.local);
-    l.awords = words(l.area);
     l.beach = /^praia\b/i.test(l.local);
     byId.set(l.globalIdLocal, l);
+  }
+  relabel();
+}
+// The area text ("Faro district" / "Distrito de Faro") follows the language; search matches it too.
+function relabel() {
+  for (const l of LOCS) {
+    l.area = areaOf(l);
+    l.label = l.dup ? `${l.local} (${l.area})` : l.local;
+    l.awords = words(l.area);
   }
 }
 
@@ -182,7 +180,7 @@ function renderFavs() {
     const on = favs().includes(current.globalIdLocal);
     $("#star").textContent = on ? "★" : "☆";
     $("#star").setAttribute("aria-pressed", String(on));
-    $("#star").title = on ? "Remove from saved places" : "Save this place";
+    $("#star").title = on ? T().unsave : T().save;
   }
 }
 function toggleFav() {
@@ -226,7 +224,7 @@ function hl(name, toks) {
 function row(l, { toks = [], temp = false, area = true } = {}) {
   const on = current && current.globalIdLocal === l.globalIdLocal;
   return `<a class="pk-opt pk-row${on ? " on" : ""}" role="option" id="pk-${l.globalIdLocal}" href="#${l.globalIdLocal}" data-id="${l.globalIdLocal}">
-    <span class="pk-n">${hl(l.local, toks)}${favs().includes(l.globalIdLocal) ? ' <span class="pk-star" aria-label="saved">★</span>' : ""}</span>
+    <span class="pk-n">${hl(l.local, toks)}${favs().includes(l.globalIdLocal) ? ' <span class="pk-star" aria-label="${T().savedMark}">★</span>' : ""}</span>
     ${area ? `<span class="pk-a">${esc(l.area)}</span>` : ""}
     ${temp ? `<span class="pk-t" data-now="${l.globalIdLocal}" aria-hidden="true"></span>` : ""}</a>`;
 }
@@ -255,33 +253,33 @@ function renderPicker() {
   let html = "";
   if (q) {
     const { toks, named, inArea } = search(q);
-    if (named.length) html += section(named.length === 1 ? "1 place" : `${named.length} places`, named.slice(0, 40).map((l) => row(l, { toks })).join(""));
+    if (named.length) html += section(T().nPlaces(named.length), named.slice(0, 40).map((l) => row(l, { toks })).join(""));
     if (inArea.length) {
       const areas = [...new Set(inArea.map((l) => l.area))];
-      html += section(areas.length === 1 ? `In ${areas[0]}` : "In matching areas", inArea.slice(0, 60).map((l) => row(l, { toks })).join(""));
+      html += section(areas.length === 1 ? T().inArea(areas[0]) : T().inAreas, inArea.slice(0, 60).map((l) => row(l, { toks })).join(""));
     }
-    if (!html) html = `<p class="pk-empty">No forecast place matches “${esc(q)}”. IPMA forecasts ${LOCS.length} places, mostly municipalities and beaches; try the nearest town.</p>`;
+    if (!html) html = `<p class="pk-empty">${T().noMatch(esc(q), LOCS.length)}</p>`;
   } else if (PK.group) {
     const list = LOCS.filter((l) => groupOf(l) === PK.group), first = list[0];
-    const name = PK.group[0] === "d" ? `${DISTRICT[first.idDistrito]} district` : REGION[first.idRegiao];
+    const name = PK.group[0] === "d" ? T().district(DISTRICT[first.idDistrito]) : REGION(first.idRegiao);
     const towns = list.filter((l) => !l.beach), beaches = list.filter((l) => l.beach);
-    html = `<button type="button" class="pk-opt pk-back" id="pk-back" role="option">‹ All districts</button>
-      <h2 class="pk-title">${esc(name)} <span class="muted">${list.length} places</span></h2>` +
-      section(beaches.length ? "Towns" : "Places", towns.map((l) => row(l, { area: first.idRegiao !== 1 })).join("")) +
-      (beaches.length ? section("Beaches", beaches.map((l) => row(l, { area: false })).join("")) : "");
+    html = `<button type="button" class="pk-opt pk-back" id="pk-back" role="option">${T().allDistricts}</button>
+      <h2 class="pk-title">${esc(name)} <span class="muted">${T().nPlaces(list.length)}</span></h2>` +
+      section(beaches.length ? T().towns : T().places, towns.map((l) => row(l, { area: first.idRegiao !== 1 })).join("")) +
+      (beaches.length ? section(T().beaches, beaches.map((l) => row(l, { area: false })).join("")) : "");
   } else {
     const saved = favs().map((id) => byId.get(id)).filter(Boolean);
     const recent = recents().map((id) => byId.get(id)).filter((l) => l && !saved.includes(l)).slice(0, 5);
     html = `<button type="button" class="pk-opt pk-row pk-geo" id="pk-geo" role="option">
-        <span class="pk-n">📍 Use my location</span><span class="pk-a">${esc(PK.geo || "Opens the nearest forecast place")}</span></button>`;
-    if (saved.length) html += section("Saved", saved.map((l) => row(l, { temp: true })).join(""));
-    if (recent.length) html += section("Recent", recent.map((l) => row(l, { temp: true })).join(""),
-      ` <button type="button" class="pk-clear" id="pk-clear">Clear</button>`);
+        <span class="pk-n">${T().useLocation}</span><span class="pk-a">${esc(PK.geo || T().nearestHint)}</span></button>`;
+    if (saved.length) html += section(T().saved, saved.map((l) => row(l, { temp: true })).join(""));
+    if (recent.length) html += section(T().recent, recent.map((l) => row(l, { temp: true })).join(""),
+      ` <button type="button" class="pk-clear" id="pk-clear">${T().clear}</button>`);
     const groups = new Map();
     for (const l of LOCS) { const g = groupOf(l); groups.set(g, (groups.get(g) || 0) + 1); }
     const order = [...groups.keys()].sort((a, b) => (a[0] === b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : a[0] === "d" ? -1 : 1));
-    const gname = (g) => (g[0] === "d" ? DISTRICT[g.slice(1)] : REGION[g.slice(1)]);
-    html += section("Browse by district", `<div class="pk-grid">${order.sort((a, b) => (a[0] !== b[0] ? (a[0] === "d" ? -1 : 1) : gname(a).localeCompare(gname(b), "pt")))
+    const gname = (g) => (g[0] === "d" ? DISTRICT[g.slice(1)] : REGION(g.slice(1)));
+    html += section(T().browse, `<div class="pk-grid">${order.sort((a, b) => (a[0] !== b[0] ? (a[0] === "d" ? -1 : 1) : gname(a).localeCompare(gname(b), "pt")))
       .map((g) => `<button type="button" class="pk-opt pk-dist" role="option" id="pk-g${g}" data-group="${g}">${esc(gname(g))} <span>${groups.get(g)}</span></button>`).join("")}</div>`);
   }
   box.innerHTML = html;
@@ -331,7 +329,7 @@ function moveActive(d) {
 function initPicker() {
   const input = $("#loc"), box = $("#picker");
   input.disabled = false;
-  input.placeholder = `Search ${LOCS.length} places`;
+  input.placeholder = T().searchN(LOCS.length);
   input.addEventListener("focus", openPicker);
   input.addEventListener("click", openPicker);
   input.addEventListener("input", () => { openPicker(); PK.group = null; renderPicker(); box.scrollTop = 0; });
@@ -355,7 +353,7 @@ function initPicker() {
     else if (e.target.closest("#pk-clear")) { store.set(LS.recent, current ? [current.globalIdLocal] : []); renderPicker(); }
     else if (e.target.closest("#pk-geo")) {
       locate({
-        progress: () => { PK.geo = "Finding where you are…"; renderPicker(); },
+        progress: () => { PK.geo = T().finding; renderPicker(); },
         done: (l) => choose(l),
         fail: (msg) => { PK.geo = msg; renderPicker(); },
       });
@@ -367,19 +365,21 @@ function initPicker() {
 
 // ---------- rendering ----------
 // ---------- warnings ----------
-const AREA = {
+const AREA_PT = {
   AVR: "Aveiro", BJA: "Beja", BRG: "Braga", BGC: "Bragança", CBO: "Castelo Branco", CBR: "Coimbra", EVR: "Évora",
   FAR: "Faro", GDA: "Guarda", LRA: "Leiria", LSB: "Lisboa", PTG: "Portalegre", PTO: "Porto", STB: "Setúbal",
   STM: "Santarém", VCT: "Viana do Castelo", VIS: "Viseu", VRL: "Vila Real",
-  AOR: "Azores, eastern group", ACE: "Azores, central group", AOC: "Azores, western group",
-  MCN: "Madeira, north coast", MCS: "Madeira, south coast", MRM: "Madeira, mountains", MPS: "Porto Santo",
+  MPS: "Porto Santo",
 };
 const WARN_ICON = {
   "Agitação Marítima": "🌊", "Neve": "❄️", "Nevoeiro": "🌫️", "Precipitação": "🌧️",
   "Tempo Frio": "🥶", "Tempo Quente": "🥵", "Trovoada": "⛈️", "Vento": "💨",
 };
 const LEVEL = ["", "yellow", "orange", "red"];
-const areaName = (code) => AREA[code] || code;
+const areaName = (code) => T().areas[code] || AREA_PT[code] || code;
+const lvlName = (i) => T().level[LEVEL[i]] || "";
+// "Faro district" for mainland areas; island areas are named as they are ("Azores, western group").
+const areaTitle = (code) => (T().areas[code] || code === "MPS" || !AREA_PT[code] ? areaName(code) : T().district(areaName(code)));
 const warnTz = (code) => (/^A/.test(code) ? "Atlantic/Azores" : "Europe/Lisbon");
 let WARN = null; // the warnings file, once loaded
 
@@ -397,7 +397,7 @@ function renderWarnBadge(loc) {
     if (!b) { b = document.createElement("span"); b.className = "count"; a.append(b); }
     b.className = `count lvl-${LEVEL[worst]}`;
     b.textContent = ws.length;
-    a.setAttribute("aria-description", `${ws.length} active, worst ${LEVEL[worst]}`);
+    a.setAttribute("aria-description", T().badge(ws.length, lvlName(worst)));
   }
 }
 
@@ -406,20 +406,20 @@ function renderWarnings(loc) {
   const ws = activeWarnings(all, loc.idAreaAviso);
   const day = (d) => {
     const k = ymd(d, tz), today = ymd(new Date(), tz), tmr = ymd(new Date(Date.now() + 864e5), tz);
-    const name = k === today ? "Today" : k === tmr ? "Tomorrow" : fmt(d, tz, { weekday: "long" });
-    return `${name}, ${fmt(d, tz, { day: "numeric", month: "short" })}`;
+    const name = k === today ? T().today : k === tmr ? T().tomorrow : wdayLong(d, tz);
+    return `${name}, ${dayMonth(d, tz)}`;
   };
   const span = (w) => {
     const s = utc(w.startTime), e = utc(w.endTime), now = Date.now();
     const sameDay = ymd(s, tz) === ymd(e, tz);
-    const end = `${sameDay ? "" : fmt(e, tz, { weekday: "short" }) + " "}${time(e, tz)}`;
-    return s <= now ? `<b>Now</b> until ${end}` : `${time(s, tz)} – ${end}`;
+    const end = `${sameDay ? "" : wday(e, tz) + " "}${time(e, tz)}`;
+    return s <= now ? T().until(end) : `${time(s, tz)} – ${end}`;
   };
   const head = $("#warn-here");
   if (!ws.length) {
     head.className = "card warn-here none";
-    head.innerHTML = `<h2>${esc(areaName(loc.idAreaAviso))} district</h2>
-      <p class="ok"><span aria-hidden="true">✓</span> No weather warnings for the next 3 days.</p>`;
+    head.innerHTML = `<h2>${esc(areaTitle(loc.idAreaAviso))}</h2>
+      <p class="ok"><span aria-hidden="true">✓</span> ${T().noWarnHere}</p>`;
   } else {
     // Group by the local day each warning starts (ongoing ones go under today).
     const groups = new Map();
@@ -429,12 +429,12 @@ function renderWarnings(loc) {
       groups.get(k).items.push(w);
     }
     head.className = `card warn-here lvl-${LEVEL[worstOf(ws)]}`;
-    head.innerHTML = `<h2>${esc(areaName(loc.idAreaAviso))} district · ${ws.length} warning${ws.length > 1 ? "s" : ""}</h2>
+    head.innerHTML = `<h2>${esc(areaTitle(loc.idAreaAviso))} · ${T().nWarnings(ws.length)}</h2>
       ${[...groups.values()].map((g) => `<h3>${esc(g.label)}</h3><ul class="wlist">${g.items.map((w) => `
         <li class="lvl-${esc(w.awarenessLevelID)}">
           <span class="wi" aria-hidden="true">${WARN_ICON[w.awarenessTypeName] || "⚠️"}</span>
-          <div><div class="wt"><strong>${esc(WARN_TYPE[w.awarenessTypeName] || w.awarenessTypeName)}</strong>
-            <span class="badge lvl-${esc(w.awarenessLevelID)}">${esc(w.awarenessLevelID)}</span></div>
+          <div><div class="wt"><strong>${esc(warnType(w.awarenessTypeName))}</strong>
+            <span class="badge lvl-${esc(w.awarenessLevelID)}">${esc(T().level[w.awarenessLevelID] || w.awarenessLevelID)}</span></div>
             <div class="when">${span(w)}</div>
             ${w.text ? `<div class="txt" lang="pt">${esc(w.text)}</div>` : ""}</div></li>`).join("")}</ul>`).join("")}`;
   }
@@ -450,20 +450,20 @@ function renderWarnings(loc) {
   }
   const rows = [...byArea].map(([code, types]) => ({ code, types, worst: Math.max(...types.values()) }))
     .sort((a, b) => b.worst - a.worst || areaName(a.code).localeCompare(areaName(b.code), "pt"));
-  $("#warn-all").innerHTML = `<h2>Elsewhere in Portugal</h2>${rows.length ? `<ul class="alist">${rows.map((r) => `
-    <li><span class="dot lvl-${LEVEL[r.worst]}" aria-label="worst level ${LEVEL[r.worst]}"></span>
+  $("#warn-all").innerHTML = `<h2>${T().elsewhere}</h2>${rows.length ? `<ul class="alist">${rows.map((r) => `
+    <li><span class="dot lvl-${LEVEL[r.worst]}" aria-label="${T().worstLevel(lvlName(r.worst))}"></span>
       <span class="an">${esc(areaName(r.code))}</span>
       <span class="types">${[...r.types].sort((a, b) => b[1] - a[1]).map(([t, l]) =>
-        `<span class="tchip lvl-${LEVEL[l]}" title="${esc(LEVEL[l])}">${WARN_ICON[t] || ""} ${esc(WARN_TYPE[t] || t)}</span>`).join("")}</span></li>`).join("")}</ul>`
-    : `<p class="muted">No warnings anywhere else in Portugal.</p>`}`;
+        `<span class="tchip lvl-${LEVEL[l]}" title="${esc(lvlName(l))}">${WARN_ICON[t] || ""} ${esc(warnType(t))}</span>`).join("")}</span></li>`).join("")}</ul>`
+    : `<p class="muted">${T().noWarnElsewhere}</p>`}`;
 
   const issued = all.reduce((m, w) => (w.reportDate && w.reportDate > m ? w.reportDate : m), "");
-  $("#warn-issued").textContent = `Warnings issued by IPMA${issued ? " " + fmt(utc(issued), tz, { dateStyle: "medium", timeStyle: "short" }) + " (local time)" : ""}, for the next 3 days. Descriptions are IPMA's, in Portuguese.`;
+  $("#warn-issued").textContent = T().warnIssued(issued ? stamp(utc(issued), tz) : "");
   show($("#warn-here")); show($("#warn-all"));
 }
 
 function loadWarnings(loc, my) {
-  if (view === "warn" && !WARN) status("Loading weather warnings…");
+  if (view === "warn" && !WARN) status(T().loadingWarn);
   return once("warn", () => getJSON("public-data/warnings/warnings_www.json"), 10 * 60e3).then((w) => {
     if (my !== seq) return;
     WARN = w.data || w;
@@ -471,7 +471,7 @@ function loadWarnings(loc, my) {
     if (view === "warn") { status(""); renderWarnings(loc); }
   }).catch((e) => {
     if (my !== seq) return;
-    if (view === "warn") status(`Couldn't load the weather warnings (${e.message}). Try again in a moment.`);
+    if (view === "warn") status(T().warnFail(e.message));
   });
 }
 
@@ -491,14 +491,14 @@ function renderNow(loc, hours) {
   el.innerHTML = `<div class="now-main">
       <div class="big-icon" aria-hidden="true">${icon(r.idTipoTempo, when, loc)}</div>
       <div><div class="big-temp">${round(num(r.tMed))}°</div>
-      <div>${esc(TYPES[r.idTipoTempo] || "")}</div>
-      <div class="muted small">Feels like ${round(num(r.utci))}° · forecast for ${time(when, tz)}</div></div>
+      <div>${esc(TYPE(r.idTipoTempo))}</div>
+      <div class="muted small">${T().feels(round(num(r.utci)), time(when, tz))}</div></div>
     </div>
     <dl class="facts">
-      <div><dt>Humidity</dt><dd>${round(num(r.hR))}%</dd></div>
-      <div><dt>Wind</dt><dd>${esc(r.ddVento || "")} ${round(num(r.ffVento))} km/h</dd></div>
+      <div><dt>${T().humidity}</dt><dd>${round(num(r.hR))}%</dd></div>
+      <div><dt>${T().wind}</dt><dd>${esc(r.ddVento || "")} ${round(num(r.ffVento))} km/h</dd></div>
       ${(() => { const p = hours.slice(0, 3).map((h) => num(h.probabilidadePrecipita)).find((v) => v != null);
-        return `<div><dt>Rain chance</dt><dd>${p == null ? "–" : Math.round(p) + "%"}</dd></div>`; })()}
+        return `<div><dt>${T().rainChance}</dt><dd>${p == null ? "–" : Math.round(p) + "%"}</dd></div>`; })()}
     </dl>`;
   show(el);
 }
@@ -538,7 +538,7 @@ function renderMapTabs() {
   const tz = "Europe/Lisbon";
   $("#map-days").innerHTML = [0, 1, 2].map((d) => {
     const t = new Date(Date.now() + d * 864e5);
-    const label = d === 0 ? "Today" : d === 1 ? "Tomorrow" : fmt(t, tz, { weekday: "long" });
+    const label = d === 0 ? T().today : d === 1 ? T().tomorrow : wdayLong(t, tz);
     return `<button type="button" role="tab" data-day="${d}" aria-selected="${d === mapDay}">${label}</button>`;
   }).join("");
 }
@@ -546,13 +546,13 @@ function renderMapTabs() {
 async function loadMap(loc, my) {
   renderMapTabs();
   const me = ++mapSeq;
-  status("Loading the map…");
+  status(T().loadingMap);
   let fc;
   try {
     fc = await once(`hp${mapDay}`, () => getJSON(`open-data/forecast/meteorology/cities/daily/hp-daily-forecast-day${mapDay}.json`));
     await once("warn", () => getJSON("public-data/warnings/warnings_www.json"), 10 * 60e3).then((w) => { WARN = w.data || w; }).catch(() => null);
   } catch (e) {
-    if (my === seq && me === mapSeq) status(`Couldn't load the map data (${e.message}). Try again in a moment.`);
+    if (my === seq && me === mapSeq) status(T().mapFail(e.message));
     return;
   }
   if (my !== seq || me !== mapSeq) return;
@@ -573,7 +573,7 @@ function renderMap(loc, fc) {
   for (const box of document.querySelectorAll(".mapbox")) {
     const fr = box.dataset.frame, F = MAP_FRAMES[fr];
     const shapes = MAP_SHAPES.filter((s) => s.f === fr).map((s) =>
-      `<path d="${s.d}" class="lvl${lv[s.a] || 0}"><title>${esc(areaName(s.a === "MAD" ? "MCS" : s.a).replace(/, south coast$/, ""))}${lv[s.a] ? ` · ${LEVEL[lv[s.a]]} warning` : ""}</title></path>`).join("");
+      `<path d="${s.d}" class="lvl${lv[s.a] || 0}"><title>${esc(s.a === "MAD" ? "Madeira" : areaName(s.a))}${lv[s.a] ? ` · ${T().shapeWarn(lvlName(lv[s.a]))}` : ""}</title></path>`).join("");
     box.querySelector("svg").setAttribute("viewBox", `0 0 ${F.w} ${F.h}`);
     // The selected district's outline is drawn last, on top, so neighbouring districts can't paint over half of it.
     const sel = MAP_SHAPES.find((s) => s.f === fr && s.a === here);
@@ -581,14 +581,13 @@ function renderMap(loc, fc) {
       (sel ? `<path class="sel" d="${sel.d}"/>` : "");
     box.querySelector(".pins").innerHTML = pins[fr].map(({ r, l, lat, lon, name }) => {
       const [x, y] = mapXY(fr, lat, lon), tmax = num(r.tMax), tmin = num(r.tMin);
-      const tip = `${name}: ${TYPES[r.idWeatherType] || ""}, ${round(tmin)}° to ${round(tmax)}°`;
+      const tip = T().pinTip(name, TYPE(r.idWeatherType), round(tmin), round(tmax));
       return `<a class="pin${l === loc ? " on" : ""}" href="${l ? "#" + l.globalIdLocal : "#"}" title="${esc(tip)}" aria-label="${esc(tip)}"
         data-x="${(x / F.w * 100).toFixed(2)}" data-y="${(y / F.h * 100).toFixed(2)}" style="left:${(x / F.w * 100).toFixed(2)}%;top:${(y / F.h * 100).toFixed(2)}%">
         <span class="pi" aria-hidden="true">${ICON[r.idWeatherType] || "·"}</span><b>${round(tmax)}°</b><span class="lo">${round(tmin)}°</span></a>`;
     }).join("");
   }
-  const upd = fc.dataUpdate ? fmt(utc(fc.dataUpdate), "Europe/Lisbon", { dateStyle: "medium", timeStyle: "short" }) : "";
-  $("#map-issued").textContent = `Daily maximum and minimum for the district capitals and islands${upd ? `, issued by IPMA ${upd} (Lisbon time)` : ""}. Districts are coloured by that day's worst weather warning.`;
+  $("#map-issued").textContent = T().mapIssued(fc.dataUpdate ? stamp(utc(fc.dataUpdate), "Europe/Lisbon") : "");
   placePins();
 }
 
@@ -636,11 +635,11 @@ function initMap() {
 // observations.json: { "<UTC hour>": { "<station id>": {...} | null } } for the last 24 hours.
 const OBS_DEG = { 1: 0, 2: 45, 3: 90, 4: 135, 5: 180, 6: 225, 7: 270, 8: 315, 9: 0 };
 const OBS_METRICS = {
-  temp: { label: "Temperature", key: "temperatura", unit: "°C", dp: 1 },
-  rain: { label: "Rain", key: "precAcumulada", unit: "mm", dp: 1, bars: true },
-  wind: { label: "Wind", key: "intensidadeVentoKM", unit: "km/h", dp: 0 },
-  hum: { label: "Humidity", key: "humidade", unit: "%", dp: 0 },
-  pres: { label: "Pressure", key: "pressao", unit: "hPa", dp: 1 },
+  temp: { key: "temperatura", unit: "°C", dp: 1 },
+  rain: { key: "precAcumulada", unit: "mm", dp: 1, bars: true },
+  wind: { key: "intensidadeVentoKM", unit: "km/h", dp: 0 },
+  hum: { key: "humidade", unit: "%", dp: 0 },
+  pres: { key: "pressao", unit: "hPa", dp: 1 },
 };
 const STN_RADIUS = 50, STN_MAX = 8;
 let OBS = null; // { loc, hours, stations, sel, metric }
@@ -648,7 +647,8 @@ let OBS = null; // { loc, hours, stations, sel, metric }
 // A wind arrow points where the wind blows to (IPMA gives where it comes from).
 const windArrow = (code) => OBS_DEG[code] == null ? "" :
   `<span class="warr" style="transform:rotate(${OBS_DEG[code]}deg)" aria-hidden="true">↓</span>`;
-const fx = (v, dp = 0) => (v == null ? "–" : v.toFixed(dp));
+const fx = (v, dp = 0) => (v == null ? "–" : nf(v, dp));
+const mLabel = (k) => T().metrics[k];
 
 function stationSeries(hours, obs, id) {
   return hours.map((h) => {
@@ -682,7 +682,7 @@ function renderObs(loc, my, stations, obs) {
   if (!near.length) near = all.filter((s) => s.d <= 100 && withData(s)).slice(0, 1);
   for (const s of near) { s.rows = stationSeries(hours, obs, s.id); s.sum = summarize(s.rows); }
   if (!near.length) {
-    $("#stn-sub").textContent = "No IPMA weather station has reported near here in the last 24 hours.";
+    $("#stn-sub").textContent = T().noStation;
     for (const id of ["#stn", "#obs-now", "#obs-tabs", "#obs-chart", "#obs-table", "#stn-list"]) $(id).innerHTML = "";
     show($("#stations"));
     return;
@@ -708,29 +708,29 @@ function renderStations() {
   const s = stations.find((x) => x.id === OBS.sel), { last } = s.sum;
 
   $("#stn").innerHTML = stations.map((x) =>
-    `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.name)} · ${x.d.toFixed(x.d < 10 ? 1 : 0)} km</option>`).join("");
+    `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.name)} · ${fx(x.d, x.d < 10 ? 1 : 0)} km</option>`).join("");
 
   const latestHour = OBS.hours[OBS.hours.length - 1];
   const stale = last && last.h !== latestHour;
   $("#stn-sub").innerHTML = last
-    ? `Reading for ${time(last.t, tz)} local time${stale ? ` <span class="stale">(no newer report)</span>` : ""} · IPMA station ${esc(s.id)}`
-    : "No readings in the last 24 hours.";
+    ? `${T().readingFor(time(last.t, tz))}${stale ? ` <span class="stale">${T().noNewer}</span>` : ""} · ${T().ipmaStation(esc(s.id))}`
+    : T().noReadings;
 
   // Latest reading tiles.
   const sm = s.sum, L = last || {}, tiles = [];
-  tiles.push(["Temperature", `${fx(L.temp, 1)}°`, sm.tmin == null ? "" : `24 h: ${fx(sm.tmin, 1)}° to ${fx(sm.tmax, 1)}°`]);
-  tiles.push(["Humidity", L.hum == null ? "–" : `${fx(L.hum)}%`, ""]);
-  tiles.push(["Wind", L.wind == null ? "–" : `${windArrow(L.dir)}${esc(OBS_DIR[L.dir] && L.dir !== 0 ? OBS_DIR[L.dir] : "")} ${fx(L.wind)} <small>km/h</small>`.trim(),
-    sm.wmax == null ? "" : `24 h max ${fx(sm.wmax)} km/h`]);
-  tiles.push(["Rain, last hour", L.rain == null ? "–" : `${fx(L.rain, 1)} <small>mm</small>`,
-    sm.rain24 == null ? "" : `24 h: ${fx(sm.rain24, 1)} mm${sm.rainHours < 24 ? ` (${sm.rainHours} h reported)` : ""}`]);
+  tiles.push([mLabel("temp"), `${fx(L.temp, 1)}°`, sm.tmin == null ? "" : T().range24(fx(sm.tmin, 1), fx(sm.tmax, 1))]);
+  tiles.push([mLabel("hum"), L.hum == null ? "–" : `${fx(L.hum)}%`, ""]);
+  tiles.push([mLabel("wind"), L.wind == null ? "–" : `${windArrow(L.dir)}${esc(OBS_DIR[L.dir] && L.dir !== 0 ? OBS_DIR[L.dir] : "")} ${fx(L.wind)} <small>km/h</small>`.trim(),
+    sm.wmax == null ? "" : T().max24(fx(sm.wmax))]);
+  tiles.push([T().rainHour, L.rain == null ? "–" : `${fx(L.rain, 1)} <small>mm</small>`,
+    sm.rain24 == null ? "" : `${T().rain24(fx(sm.rain24, 1))}${sm.rainHours < 24 ? ` ${T().hoursReported(sm.rainHours)}` : ""}`]);
   if (L.pres != null) {
     const prev = s.rows.find((r) => r.t - L.t === -3 * 3600e3);
     const dp = prev && prev.pres != null ? L.pres - prev.pres : null;
-    tiles.push(["Pressure", `${fx(L.pres, 1)} <small>hPa</small>`, dp == null ? "" :
-      `${Math.abs(dp) < 0.5 ? "Steady" : dp > 0 ? "▲ Rising" : "▼ Falling"} (${dp > 0 ? "+" : ""}${fx(dp, 1)} in 3 h)`]);
+    tiles.push([mLabel("pres"), `${fx(L.pres, 1)} <small>hPa</small>`, dp == null ? "" :
+      `${Math.abs(dp) < 0.5 ? T().steady : dp > 0 ? T().rising : T().falling} ${T().in3h(nf(dp, 1, { signDisplay: "exceptZero" }))}`]);
   }
-  if (L.rad != null) tiles.push(["Solar radiation", `${fx(L.rad)} <small>kJ/m²</small>`, "Last hour"]);
+  if (L.rad != null) tiles.push([T().solar, `${fx(L.rad)} <small>kJ/m²</small>`, T().lastHour]);
   $("#obs-now").innerHTML = tiles.map(([h, v, sub]) =>
     `<div class="ot"><h3>${h}</h3><p class="v">${v}</p>${sub ? `<p class="muted small">${sub}</p>` : ""}</div>`).join("");
 
@@ -739,23 +739,23 @@ function renderStations() {
   const metrics = Object.keys(OBS_METRICS).filter(has);
   const cur = metrics.includes(metric) ? metric : metrics[0];
   $("#obs-tabs").innerHTML = metrics.map((k) =>
-    `<button type="button" role="tab" data-m="${k}" aria-selected="${k === cur}">${OBS_METRICS[k].label}</button>`).join("");
+    `<button type="button" role="tab" data-m="${k}" aria-selected="${k === cur}">${mLabel(k)}</button>`).join("");
   show($("#stations")); // before drawing, so the chart can measure its width
   drawObsChart(s, cur);
 
   // Hourly table, newest first.
   const cols = metrics.filter((k) => k !== "rain").concat(has("rain") ? ["rain"] : []);
-  $("#obs-table").innerHTML = `<thead><tr><th>Time</th>${cols.map((k) => `<th>${OBS_METRICS[k].label}</th>`).join("")}</tr></thead><tbody>${
-    [...s.rows].reverse().map((r) => `<tr${r.ok ? "" : ' class="muted"'}><td>${fmt(r.t, tz, { weekday: "short" })} ${time(r.t, tz)}</td>${
-      r.ok ? cols.map((k) => `<td>${k === "wind" && r.wind != null ? `${esc(OBS_DIR[r.dir] || "")} ${fx(r.wind)}` : fx(r[k], OBS_METRICS[k].dp)}${r[k] != null && k !== "wind" ? `<span class="u">${{ "°C": "°", "%": "%" }[OBS_METRICS[k].unit] ?? " " + OBS_METRICS[k].unit}</span>` : r[k] != null ? '<span class="u"> km/h</span>' : ""}</td>`).join("")
-        : `<td colspan="${cols.length}">No report</td>`}</tr>`).join("")}</tbody>`;
+  $("#obs-table").innerHTML = `<thead><tr><th>${T().thTime}</th>${cols.map((k) => `<th>${mLabel(k)}</th>`).join("")}</tr></thead><tbody>${
+    [...s.rows].reverse().map((r) => `<tr${r.ok ? "" : ' class="muted"'}><td>${wday(r.t, tz)} ${time(r.t, tz)}</td>${
+      r.ok ? cols.map((k) => `<td>${k === "wind" && r.wind != null ? `${esc(r.dir === 0 ? T().calm : OBS_DIR[r.dir] || "")} ${fx(r.wind)}` : fx(r[k], OBS_METRICS[k].dp)}${r[k] != null && k !== "wind" ? `<span class="u">${{ "°C": "°", "%": "%" }[OBS_METRICS[k].unit] ?? " " + OBS_METRICS[k].unit}</span>` : r[k] != null ? '<span class="u"> km/h</span>' : ""}</td>`).join("")
+        : `<td colspan="${cols.length}">${T().noReport}</td>`}</tr>`).join("")}</tbody>`;
 
   // Nearby stations.
   $("#stn-list").innerHTML = stations.map((x) => {
     const l = x.sum.last || {};
     return `<tr${x.id === s.id ? ' class="on" aria-current="true"' : ""}>
       <td><button type="button" class="link" data-stn="${esc(x.id)}">${esc(x.name)}</button></td>
-      <td class="n">${x.d.toFixed(x.d < 10 ? 1 : 0)}</td>
+      <td class="n">${fx(x.d, x.d < 10 ? 1 : 0)}</td>
       <td class="n"><b>${l.temp == null ? "–" : fx(l.temp, 1) + "°"}</b></td>
       <td class="n hide-s">${l.hum == null ? "–" : fx(l.hum) + "%"}</td>
       <td class="n">${l.wind == null ? "–" : `${windArrow(l.dir)} ${fx(l.wind)}`}</td>
@@ -780,7 +780,7 @@ function drawObsChart(s, key) {
   const cw = (W - pl - pr) / n, X = (i) => pl + cw * (i + 0.5), Y = (v) => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
   let g = "";
   for (let v = lo; v <= hi + 1e-9; v += step) {
-    g += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toFixed(2)}</text>`;
+    g += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${nf(+v.toFixed(2), 0, { maximumFractionDigits: 2 })}</text>`;
   }
   rows.forEach((r, i) => {
     const hh = Number(fmt(r.t, tz, { hour: "2-digit", hourCycle: "h23" }));
@@ -794,7 +794,7 @@ function drawObsChart(s, key) {
       const y = Y(r[key]), h = Y(0) - y, rr = Math.min(4, bw / 2, h);
       marks += `<path class="barm" d="M${X(i) - bw / 2},${Y(0)}v${-(h - rr)}q0,${-rr} ${rr},${-rr}h${bw - 2 * rr}q${rr},0 ${rr},${rr}v${h - rr}z"/>`;
     });
-    if (!marks) marks = `<text class="ax" x="${(W + pl) / 2}" y="${Y(0) - 10}" text-anchor="middle">No rain in the last 24 hours</text>`;
+    if (!marks) marks = `<text class="ax" x="${(W + pl) / 2}" y="${Y(0) - 10}" text-anchor="middle">${T().noRain24}</text>`;
   } else {
     let d = "", pen = false;
     rows.forEach((r, i) => { if (r[key] == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(r[key]).toFixed(1)}`; pen = true; });
@@ -802,7 +802,7 @@ function drawObsChart(s, key) {
     const li = rows.map((r) => r[key]).lastIndexOf(vals[vals.length - 1]);
     if (li >= 0) marks += `<circle class="dot" cx="${X(li)}" cy="${Y(rows[li][key])}" r="4"/>`;
   }
-  box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(m.label)} at ${esc(s.name)}, last 24 hours">${g}${marks}
+  box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(T().chartLabel(mLabel(key), s.name))}">${g}${marks}
     <line class="cross" x1="0" x2="0" y1="${pt}" y2="${H - pb}" visibility="hidden"/><circle class="hdot" r="4" visibility="hidden"/></svg>
     <div class="tip" hidden></div>`;
   const svg = box.querySelector("svg"), tip = box.querySelector(".tip"), cross = svg.querySelector(".cross"), hdot = svg.querySelector(".hdot");
@@ -813,7 +813,7 @@ function drawObsChart(s, key) {
     cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.setAttribute("visibility", "visible");
     if (v != null && !m.bars) { hdot.setAttribute("cx", X(i)); hdot.setAttribute("cy", Y(v)); hdot.setAttribute("visibility", "visible"); }
     else hdot.setAttribute("visibility", "hidden");
-    tip.innerHTML = `<span class="muted">${fmt(r.t, tz, { weekday: "short" })} ${time(r.t, tz)}</span> <b>${v == null ? (r.ok ? "no value" : "no report") : fx(v, m.dp) + " " + m.unit}</b>`;
+    tip.innerHTML = `<span class="muted">${wday(r.t, tz)} ${time(r.t, tz)}</span> <b>${v == null ? (r.ok ? T().noValue : T().noReportL) : fx(v, m.dp) + " " + m.unit}</b>`;
     tip.hidden = false;
     tip.style.left = `${Math.min(Math.max(X(i) - tip.offsetWidth / 2, 0), W - tip.offsetWidth)}px`;
   };
@@ -857,14 +857,14 @@ function renderHours(loc, hours) {
   let lastDay = null;
   $("#hours").innerHTML = list.map((r, i) => {
     const t = utc(r.dataPrev), day = ymd(t, tz);
-    const dayLabel = day !== lastDay && i > 0 ? fmt(t, tz, { weekday: "short" }) : "";
+    const dayLabel = day !== lastDay && i > 0 ? wday(t, tz) : "";
     lastDay = day;
     const p = num(r.probabilidadePrecipita);
     const ev = sun.filter((e) => e.t >= t && e.t < t.getTime() + 10800e3)
-      .map((e) => `<span title="${e.up ? "Sunrise" : "Sunset"}">${e.up ? "↑" : "↓"} ${time(e.t, tz)}</span>`).join(" ");
+      .map((e) => `<span title="${e.up ? T().sunrise : T().sunset}">${e.up ? "↑" : "↓"} ${time(e.t, tz)}</span>`).join(" ");
     return `<div class="hour${dayLabel ? " newday" : ""}${r.idPeriodo === 3 ? " three" : ""}">
       <div class="h">${dayLabel ? `<b>${esc(dayLabel)}</b> ` : ""}${time(t, tz).slice(0, 2) + "h"}</div>
-      <div class="i" title="${esc(TYPES[r.idTipoTempo] || "")}">${icon(r.idTipoTempo, t, loc)}</div>
+      <div class="i" title="${esc(TYPE(r.idTipoTempo))}">${icon(r.idTipoTempo, t, loc)}</div>
       <div class="t">${round(num(r.tMed))}°</div>
       <div class="p">${p == null ? "&nbsp;" : p >= 5 ? `💧${Math.round(p)}%` : "&nbsp;"}</div>
       <div class="w">${esc(r.ddVento || "")} ${round(num(r.ffVento))}</div>
@@ -886,16 +886,16 @@ function renderDays(loc, recs) {
   $("#days").innerHTML = shown.map((r, i) => {
     const date = r.dataPrev.slice(0, 10); // a calendar date, not an instant
     const d = new Date(date + "T12:00:00Z");
-    const label = i === 0 && date === today ? "Today" : fmt(d, "UTC", { weekday: "short" });
+    const label = i === 0 && date === today ? T().today : wday(d, "UTC");
     const tmin = num(r.tMin), tmax = num(r.tMax), p = num(r.probabilidadePrecipita), uv = num(r.iUv);
     const left = tmin == null ? 0 : ((tmin - lo) / range) * 100, right = tmax == null ? 100 : ((tmax - lo) / range) * 100;
     return `<li class="day">
-      <div class="d"><b>${esc(label)}</b><span class="muted">${fmt(d, "UTC", { day: "numeric", month: "short" })}</span></div>
-      <div class="i" title="${esc(TYPES[r.idTipoTempo] || "")}">${ICON[r.idTipoTempo] || "·"}</div>
-      <div class="desc">${esc(TYPES[r.idTipoTempo] || "")}
-        <span class="muted small">${p == null ? "" : `💧 ${Math.round(p)}% · `}💨 ${esc(r.ddVento || "")} ${esc(WIND_CLASS[r.idFfxVento] || "")}${uv == null ? "" : ` · UV ${uv.toFixed(0)}`}</span></div>
+      <div class="d"><b>${esc(label)}</b><span class="muted">${dayMonth(d, "UTC")}</span></div>
+      <div class="i" title="${esc(TYPE(r.idTipoTempo))}">${ICON[r.idTipoTempo] || "·"}</div>
+      <div class="desc">${esc(TYPE(r.idTipoTempo))}
+        <span class="muted small">${p == null ? "" : `💧 ${Math.round(p)}% · `}💨 ${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}${uv == null ? "" : ` · UV ${nf(uv)}`}</span></div>
       <div class="mob" aria-hidden="true"><span class="rain">${p == null ? "" : `💧${Math.round(p)}%`}</span>
-        <span class="muted">${esc(r.ddVento || "")} ${esc(WIND_CLASS[r.idFfxVento] || "")}</span></div>
+        <span class="muted">${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}</span></div>
       <div class="range"><span class="lo">${round(tmin)}°</span>
         <span class="bar"><span style="left:${left.toFixed(1)}%;right:${(100 - right).toFixed(1)}%"></span></span>
         <span class="hi">${round(tmax)}°</span></div></li>`;
@@ -905,35 +905,36 @@ function renderDays(loc, recs) {
 }
 
 function uvLevel(v) {
-  return v < 3 ? ["Low", "uv1"] : v < 6 ? ["Moderate", "uv2"] : v < 8 ? ["High", "uv3"] : v < 11 ? ["Very high", "uv4"] : ["Extreme", "uv5"];
+  const i = v < 3 ? 0 : v < 6 ? 1 : v < 8 ? 2 : v < 11 ? 3 : 4;
+  return [T().uv[i], `uv${i + 1}`];
 }
 
 function renderExtras(loc, days, hours, fire) {
   const tz = tzOf(loc), tiles = [];
   const now = new Date(), s = sunTimes(now, loc.lat, loc.lon);
   const len = (s.set - s.rise) / 60e3;
-  tiles.push(`<div class="tile"><h3>Sun</h3><p class="v">🌅 ${time(s.rise, tz)} <span class="muted">·</span> 🌇 ${time(s.set, tz)}</p>
-    <p class="muted small">${Math.floor(len / 60)} h ${Math.round(len % 60)} min of daylight</p></div>`);
+  tiles.push(`<div class="tile"><h3>${T().sun}</h3><p class="v">🌅 ${time(s.rise, tz)} <span class="muted">·</span> 🌇 ${time(s.set, tz)}</p>
+    <p class="muted small">${T().daylight(Math.floor(len / 60), Math.round(len % 60))}</p></div>`);
 
   const uv = days[0] && num(days[0].iUv);
   if (uv != null) {
     const [lvl, cls] = uvLevel(uv);
-    tiles.push(`<div class="tile"><h3>UV index today</h3><p class="v"><span class="pill ${cls}">${uv.toFixed(1)}</span> ${lvl}</p>
-      <p class="muted small">Daily maximum</p></div>`);
+    tiles.push(`<div class="tile"><h3>${T().uvToday}</h3><p class="v"><span class="pill ${cls}">${nf(uv, 1)}</span> ${lvl}</p>
+      <p class="muted small">${T().dailyMax}</p></div>`);
   }
 
   if (fire && fire.length) {
-    tiles.push(`<div class="tile"><h3>Fire risk</h3>${fire.map(([label, lvl]) =>
-      `<p class="v"><span class="pill fire${lvl}">${lvl}</span> ${esc(FIRE[lvl] || "")} <span class="muted small">${esc(label)}</span></p>`).join("")}
-      <p class="muted small">Municipality of the place</p></div>`);
+    tiles.push(`<div class="tile"><h3>${T().fireRisk}</h3>${fire.map(([day, lvl]) =>
+      `<p class="v"><span class="pill fire${lvl}">${lvl}</span> ${esc(T().fire[lvl] || "")} <span class="muted small">${day ? T().fireTomorrow : T().fireToday}</span></p>`).join("")}
+      <p class="muted small">${T().municipality}</p></div>`);
   }
 
   const sea = hours.find((h) => num(h.tempAguaMar) != null);
   if (sea) {
-    const v = (x, u, dp = 1) => (num(x) == null ? "–" : num(x).toFixed(dp) + u);
-    tiles.push(`<div class="tile"><h3>Sea</h3><p class="v">🌊 ${v(sea.tempAguaMar, " °C")}</p>
-      <p class="small">Swell ${v(sea.ondulacao, " m")} ${esc(sea.dirOndulacao || "")} · period ${v(sea.periodOndulacao, " s", 0)}<br>
-      Total sea height ${v(sea.marTotal, " m")}</p></div>`);
+    const v = (x, u, dp = 1) => (num(x) == null ? "–" : nf(num(x), dp) + u);
+    tiles.push(`<div class="tile"><h3>${T().sea}</h3><p class="v">🌊 ${v(sea.tempAguaMar, " °C")}</p>
+      <p class="small">${T().swell} ${v(sea.ondulacao, " m")} ${esc(sea.dirOndulacao || "")} · ${T().period} ${v(sea.periodOndulacao, " s", 0)}<br>
+      ${T().seaHeight} ${v(sea.marTotal, " m")}</p></div>`);
   }
   $("#extras").innerHTML = tiles.join("");
   show($("#extras"), tiles.length > 0);
@@ -944,7 +945,7 @@ async function fireRisk(loc) {
   const dico = String(loc.idDistrito).padStart(2, "0") + String(loc.idConcelho).padStart(2, "0");
   const files = await Promise.all([0, 1].map((d) =>
     once(`rcm${d}`, () => getJSON(`open-data/forecast/meteorology/rcm/rcm-d${d}.json`)).catch(() => null)));
-  return files.map((f, i) => f && f.local && f.local[dico] && [i === 0 ? "today" : "tomorrow", f.local[dico].data.rcm])
+  return files.map((f, i) => f && f.local && f.local[dico] && [i, f.local[dico].data.rcm])
     .filter(Boolean);
 }
 
@@ -980,7 +981,7 @@ function setView(v) {
   }
   if (current) {
     for (const a of document.querySelectorAll("[data-view]")) a.href = hashFor(current, a.dataset.view);
-    document.title = `${current.local} ${VIEWS[v].title}: Open IPMA weather`;
+    document.title = T().docTitle(current.local, T().titles[v]);
     renderFavs();
   }
 }
@@ -995,7 +996,7 @@ async function select(loc, { push = true, v = view } = {}) {
   setView(v);
   if (push && location.hash !== hashFor(loc)) history.replaceState(null, "", hashFor(loc));
   $("#name").textContent = loc.local;
-  $("#sub").textContent = `${loc.area} · warning area ${loc.idAreaAviso}`;
+  $("#sub").textContent = T().sub(loc.area, loc.idAreaAviso);
   show($("#place"));
   status("");
   if (!samePlace) obsFor = fcFor = null;
@@ -1010,7 +1011,7 @@ function loadObservations(loc, my) {
   if (obsFor === loc) return;
   OBS = OBS && { metric: OBS.metric }; // keep the chosen chart tab, drop the old place's stations
   show($("#stations"), false);
-  status(`Loading station readings near ${loc.local}…`);
+  status(T().loadingObs(loc.local));
   Promise.all([
     once("stations", () => getJSON("open-data/observation/meteorology/stations/stations.json"), 24 * 3600e3),
     once("obs", () => getJSON("open-data/observation/meteorology/stations/observations.json", { timeout: 30000 })),
@@ -1022,20 +1023,21 @@ function loadObservations(loc, my) {
     renderObs(loc, my, st, obs);
   }).catch((e) => {
     if (my !== seq) return;
-    status(`Couldn't load station readings (${e.message}). IPMA's server is sometimes slow; try again in a moment.`);
+    status(T().obsFail(e.message));
   });
 }
 
 async function loadForecast(loc, my) {
   if (fcFor === loc) return; // already showing (switching back from observations)
-  status(`Loading the forecast for ${loc.local}…`);
-  const forecastP = getJSON(`public-data/forecast/aggregate/${loc.globalIdLocal}.json`);
+  status(T().loadingFc(loc.local));
+  // Same memo key as the picker's temperatures, so switching language re-renders without a new request.
+  const forecastP = once(`now${loc.globalIdLocal}`, () => getJSON(`public-data/forecast/aggregate/${loc.globalIdLocal}.json`));
   const fireP = fireRisk(loc).catch(() => null);
 
   let recs;
   try { recs = await forecastP; } catch (e) {
     if (my !== seq) return;
-    status(`Couldn't load the forecast for ${loc.local} (${e.message}). IPMA's server is sometimes slow; try again in a moment.`);
+    status(T().fcFail(loc.local, e.message));
     for (const s of ["#now", "#hourly", "#daily", "#extras"]) show($(s), false);
     return;
   }
@@ -1048,19 +1050,18 @@ async function loadForecast(loc, my) {
   renderHours(loc, hours);
   const days = renderDays(loc, recs);
   const issued = recs.reduce((m, r) => (r.dataUpdate > m ? r.dataUpdate : m), "");
-  $("#issued").textContent = issued ? `Forecast issued by IPMA ${fmt(utc(issued), tzOf(loc), { dateStyle: "medium", timeStyle: "short" })} (local time).` : "";
+  $("#issued").textContent = issued ? T().issued(stamp(utc(issued), tzOf(loc))) : "";
   renderExtras(loc, days, hours, null);
 
   fireP.then((f) => { if (my === seq) renderExtras(loc, days, hours, f); });
 }
 
 function locate({ progress, done, fail }) {
-  if (!navigator.geolocation) { fail("Your browser can't share its location."); return; }
+  if (!navigator.geolocation) { fail(T().noGeo); return; }
   progress();
   navigator.geolocation.getCurrentPosition(
     (p) => done(nearest(p.coords.latitude, p.coords.longitude)),
-    (e) => fail(e.code === 1 ? "Location access is off for this site. Search for a place instead."
-      : `Couldn't get your location (${e.message}). Search for a place instead.`),
+    (e) => fail(e.code === 1 ? T().geoOff : T().geoFail(e.message)),
     { timeout: 15000, maximumAge: 10 * 60e3 });
 }
 
@@ -1068,11 +1069,11 @@ function locate({ progress, done, fail }) {
 // Shows which commit GitHub Pages last deployed (from the public Actions API), and
 // offers a reload when the server has newer files than the copy this tab loaded.
 const REPO = "open-ipma/open-ipma.github.io";
-const ASSETS = ["index.html", "style.css", "app.js", "map-data.js"];
+const ASSETS = ["index.html", "style.css", "app.js", "i18n.js", "map-data.js"];
 async function showVersion() {
   const el = $("#version");
   if (!el || (location.protocol !== "https:" && location.hostname !== "localhost")) return;
-  const when = (d) => d.toLocaleString("en-GB", { timeZone: "Europe/Lisbon", dateStyle: "medium", timeStyle: "short" });
+  const when = (d) => stamp(d, "Europe/Lisbon");
   const parts = [];
   try {
     let run = JSON.parse(sessionStorage.getItem("oi.deploy") || "null");
@@ -1084,7 +1085,7 @@ async function showVersion() {
       run = w ? { t: Date.now(), sha: w.head_sha, at: w.updated_at } : null;
       if (run) sessionStorage.setItem("oi.deploy", JSON.stringify(run));
     }
-    if (run) parts.push(`Live version <a href="https://github.com/${REPO}/commit/${esc(run.sha)}"><code>${esc(run.sha.slice(0, 7))}</code></a>, deployed ${esc(when(new Date(run.at)))} (Lisbon time)`);
+    if (run) parts.push(T().live(`<a href="https://github.com/${REPO}/commit/${esc(run.sha)}"><code>${esc(run.sha.slice(0, 7))}</code></a>`, esc(when(new Date(run.at)))));
   } catch { /* GitHub API unreachable or rate-limited: fall back to the file date below */ }
   // GitHub Pages lets browsers cache files for 10 minutes, so a tab (or the next page load)
   // can mix old and new files. Compare each file's cached Last-Modified with the server's.
@@ -1093,13 +1094,13 @@ async function showVersion() {
     const lm = async (f, cache) => new Date((await fetch(f, { cache })).headers.get("Last-Modified"));
     for (const f of ASSETS) {
       const [served, cached] = await Promise.all([lm(f, "no-store"), lm(f, "force-cache")]);
-      if (!parts.length && f === "index.html" && !isNaN(served)) parts.push(`Site updated ${esc(when(served))} (Lisbon time)`);
+      if (!parts.length && f === "index.html" && !isNaN(served)) parts.push(T().updated(esc(when(served))));
       if (served - cached > 1000) stale = true;
     }
     const doc = new Date(document.lastModified);
     if (!isNaN(doc) && (await lm("index.html", "no-store")) - doc > 60e3) stale = true;
   } catch { /* offline */ }
-  if (stale) parts.push(`a newer version is live: <a href="" id="reload">reload</a>`);
+  if (stale) parts.push(T().newer);
   el.innerHTML = parts.join(" · ");
   const rl = $("#reload");
   // Refresh the browser's cached copies first, so the reload really gets the new files.
@@ -1123,13 +1124,32 @@ function showOffline() { $("#offline").hidden = navigator.onLine; }
 addEventListener("online", () => { showOffline(); if (current) { fcFor = obsFor = WARN = null; memo.clear(); select(current, { push: false }); } });
 addEventListener("offline", showOffline);
 
+// ---------- language ----------
+function setLang(l) {
+  if (l === LANG || !STR[l]) return;
+  LANG = l;
+  try { localStorage.setItem("oi.lang", l); } catch { /* private mode */ }
+  applyStatic();
+  showOffline();
+  showVersion();
+  if (!LOCS.length) return;
+  relabel();
+  $("#loc").placeholder = T().searchN(LOCS.length);
+  renderFavs();
+  if (PK.open) renderPicker();
+  // Re-render the open view from the data already loaded (memoised, so no new requests).
+  if (current) { fcFor = obsFor = null; select(current, { push: false }); }
+}
+
 (async function init() {
+  applyStatic();
+  for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => setLang(b.dataset.lang));
   showOffline();
   showVersion();
   try {
     await loadLocations();
   } catch (e) {
-    status(`Couldn't load the list of places from api.ipma.pt (${e.message}). Reload to try again.`);
+    status(T().placesFail(e.message));
     return;
   }
   initPicker();

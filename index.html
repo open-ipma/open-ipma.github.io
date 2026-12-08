@@ -22,32 +22,35 @@
   <form id="pick" autocomplete="off" role="search">
     <div class="field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-      <label class="sr" for="loc">Search places</label>
+      <label class="sr" for="loc" data-i18n="searchLabel">Search places</label>
       <input id="loc" type="search" role="combobox" aria-expanded="false" aria-controls="picker" aria-autocomplete="list"
-        placeholder="Loading places…" enterkeyhint="go" spellcheck="false" autocapitalize="off" disabled>
+        placeholder="Loading places…" data-i18n-attr="placeholder:loadingPlaces" enterkeyhint="go" spellcheck="false" autocapitalize="off" disabled>
     </div>
-    <button id="pick-cancel" type="button">Cancel</button>
-    <div id="picker" class="picker" role="listbox" aria-label="Places" hidden></div>
+    <button id="pick-cancel" type="button" data-i18n="cancel">Cancel</button>
+    <div id="picker" class="picker" role="listbox" aria-label="Places" data-i18n-attr="aria-label:places" hidden></div>
   </form>
+  <div class="lang" role="group" aria-label="Idioma / Language">
+    <button type="button" data-lang="pt" lang="pt-PT" title="Português" aria-pressed="false">PT</button><button type="button" data-lang="en" lang="en" title="English" aria-pressed="true">EN</button>
+  </div>
 </header>
 
-<nav id="favs" aria-label="Saved places"></nav>
+<nav id="favs" aria-label="Saved places" data-i18n-attr="aria-label:savedPlaces"></nav>
 
 <main id="app" aria-live="polite">
-  <p id="offline" class="offline" role="status" hidden>You're offline. Showing the last forecast saved on this device.</p>
-  <p id="status" class="status" role="status">Loading…</p>
+  <p id="offline" class="offline" role="status" data-i18n="offline" hidden>You're offline. Showing the last forecast saved on this device.</p>
+  <p id="status" class="status" role="status" data-i18n="loading">Loading…</p>
 
   <section id="place" hidden>
     <div class="place-head">
       <h1 id="name"></h1>
-      <button id="star" type="button" aria-pressed="false" title="Save this place">☆</button>
+      <button id="star" type="button" aria-pressed="false" title="Save this place" data-i18n-attr="title:save">☆</button>
     </div>
     <p id="sub" class="muted"></p>
-    <nav class="views" aria-label="View">
-      <a data-view="forecast" href="#" aria-current="page">Forecast</a>
-      <a data-view="obs" href="#">Observations</a>
-      <a data-view="warn" href="#">Warnings</a>
-      <a data-view="map" href="#">Map</a>
+    <nav class="views" aria-label="View" data-i18n-attr="aria-label:view">
+      <a data-view="forecast" href="#" aria-current="page"><span data-i18n="forecast">Forecast</span></a>
+      <a data-view="obs" href="#"><span data-i18n="obs">Observations</span></a>
+      <a data-view="warn" href="#"><span data-i18n="warn">Warnings</span></a>
+      <a data-view="map" href="#"><span data-i18n="map">Map</span></a>
     </nav>
   </section>
 
@@ -57,17 +60,17 @@
 
   <section id="hourly" hidden>
     <div class="strip-head">
-      <h2>Next 48 hours</h2>
+      <h2 data-i18n="next48">Next 48 hours</h2>
       <div class="strip-nav">
-        <button type="button" id="hprev" aria-label="Earlier hours" aria-controls="hours" disabled>‹</button>
-        <button type="button" id="hnext" aria-label="Later hours" aria-controls="hours">›</button>
+        <button type="button" id="hprev" aria-label="Earlier hours" data-i18n-attr="aria-label:earlier" aria-controls="hours" disabled>‹</button>
+        <button type="button" id="hnext" aria-label="Later hours" data-i18n-attr="aria-label:later" aria-controls="hours">›</button>
       </div>
     </div>
-    <div class="strip-wrap"><div class="strip" id="hours" tabindex="0" aria-label="Hourly forecast"></div></div>
+    <div class="strip-wrap"><div class="strip" id="hours" tabindex="0" aria-label="Hourly forecast" data-i18n-attr="aria-label:hourlyFc"></div></div>
   </section>
 
   <section id="daily" hidden>
-    <h2>10 days</h2>
+    <h2 data-i18n="tenDays">10 days</h2>
     <ol class="days" id="days"></ol>
   </section>
 
@@ -79,26 +82,26 @@
   <div id="v-obs" hidden>
   <section id="stations" class="card" hidden>
     <div class="obs-head">
-      <h2>Weather station readings</h2>
-      <label class="sr" for="stn">Station</label>
+      <h2 data-i18n="stationsH">Weather station readings</h2>
+      <label class="sr" for="stn" data-i18n="station">Station</label>
       <select id="stn"></select>
     </div>
     <p id="stn-sub" class="muted small"></p>
     <div id="obs-now" class="obs-now"></div>
-    <div id="obs-tabs" class="obs-tabs" role="tablist" aria-label="Chart"></div>
+    <div id="obs-tabs" class="obs-tabs" role="tablist" aria-label="Chart" data-i18n-attr="aria-label:chart"></div>
     <div id="obs-chart" class="obs-chart"></div>
     <details class="obs-more">
-      <summary>Hourly readings, last 24 hours</summary>
+      <summary data-i18n="hourlyReadings">Hourly readings, last 24 hours</summary>
       <div class="tscroll"><table id="obs-table" class="obs-table"></table></div>
     </details>
-    <h3 class="near-h">Nearby stations</h3>
+    <h3 class="near-h" data-i18n="nearby">Nearby stations</h3>
     <div class="tscroll"><table class="obs-table near">
-      <thead><tr><th>Station</th><th class="n">km</th><th class="n">Temp</th><th class="n hide-s">Humidity</th>
-        <th class="n" title="km/h">Wind</th><th class="n" title="mm">Rain 24 h</th><th class="n hide-s">At</th></tr></thead>
+      <thead><tr><th data-i18n="thStation">Station</th><th class="n">km</th><th class="n" data-i18n="thTemp">Temp</th><th class="n hide-s" data-i18n="humidity">Humidity</th>
+        <th class="n" title="km/h" data-i18n="wind">Wind</th><th class="n" title="mm" data-i18n="thRain24">Rain 24 h</th><th class="n hide-s" data-i18n="thAt">At</th></tr></thead>
       <tbody id="stn-list"></tbody></table></div>
   </section>
 
-    <p class="muted small">Hourly readings from IPMA's automatic weather stations, last 24 hours. Times are local.</p>
+    <p class="muted small" data-i18n="obsNote">Hourly readings from IPMA's automatic weather stations, last 24 hours. Times are local.</p>
   </div>
 
   <div id="v-warn" hidden>
@@ -110,49 +113,50 @@
   <div id="v-map" hidden>
     <section class="card map-card">
       <div class="map-head">
-        <h2>Portugal</h2>
-        <div id="map-days" class="seg" role="tablist" aria-label="Day"></div>
+        <h2 data-i18n="portugal">Portugal</h2>
+        <div id="map-days" class="seg" role="tablist" aria-label="Day" data-i18n-attr="aria-label:day"></div>
       </div>
       <div class="maps">
         <div class="islands">
-          <div class="mapbox" data-frame="azo"><span class="mlabel">Azores</span>
+          <div class="mapbox" data-frame="azo"><span class="mlabel" data-i18n="azores">Azores</span>
             <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
-          <div class="mapbox" data-frame="mad"><span class="mlabel">Madeira</span>
+          <div class="mapbox" data-frame="mad"><span class="mlabel" data-i18n="madeira">Madeira</span>
             <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
         </div>
         <div class="mapbox main" data-frame="main">
           <svg class="geo" aria-hidden="true"><g class="shapes"></g></svg><svg class="leaders" aria-hidden="true"></svg><div class="pins"></div></div>
       </div>
-      <ul class="legend" aria-label="Warning colours">
-        <li><span class="sw lvl0"></span>No warning</li><li><span class="sw lvl1"></span>Yellow</li>
-        <li><span class="sw lvl2"></span>Orange</li><li><span class="sw lvl3"></span>Red</li>
+      <ul class="legend" aria-label="Warning colours" data-i18n-attr="aria-label:legend">
+        <li><span class="sw lvl0"></span><span data-i18n="noWarn">No warning</span></li><li><span class="sw lvl1"></span><span data-i18n="yellow">Yellow</span></li>
+        <li><span class="sw lvl2"></span><span data-i18n="orange">Orange</span></li><li><span class="sw lvl3"></span><span data-i18n="red">Red</span></li>
       </ul>
-      <p class="muted small map-hint">Tap a place to open its forecast.</p>
+      <p class="muted small map-hint" data-i18n="tapHint">Tap a place to open its forecast.</p>
     </section>
     <p id="map-issued" class="muted small"></p>
   </div>
 </main>
 
 <footer>
-  <p>Data © <a href="https://www.ipma.pt/">IPMA</a>, fetched live from <code>api.ipma.pt</code> (<a href="https://api.ipma.pt/">terms</a>).</p>
-  <p><a href="api.html">API notes</a> · <a href="https://github.com/open-ipma/docs">Docs</a> ·
-  <a href="https://github.com/open-ipma/open-ipma.github.io">Source</a><span id="version"></span></p>
+  <p data-i18n-html="dataCredit">Data © <a href="https://www.ipma.pt/">IPMA</a>, fetched live from <code>api.ipma.pt</code> (<a href="https://api.ipma.pt/">terms</a>).</p>
+  <p><a href="api.html" data-i18n="apiNotes">API notes</a> · <a href="https://github.com/open-ipma/docs" data-i18n="docs">Docs</a> ·
+  <a href="https://github.com/open-ipma/open-ipma.github.io" data-i18n="source">Source</a><span id="version"></span></p>
 </footer>
 <!-- Phones: the view switcher moves to a bottom tab bar. -->
-<nav class="tabbar" aria-label="View">
+<nav class="tabbar" aria-label="View" data-i18n-attr="aria-label:view">
   <a data-view="forecast" href="#" aria-current="page">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4"/><path d="M8.5 10.5a4 4 0 0 1 7.2-1.8"/><path d="M7 20h10a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.3 3.3 0 0 0 7 20z"/></svg>
-    <span>Forecast</span></a>
+    <span data-i18n="forecast">Forecast</span></a>
   <a data-view="obs" href="#">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/><path d="M18 6h3M18 10h3M18 14h2"/></svg>
-    <span>Observations</span></a>
+    <span data-i18n="obs">Observations</span></a>
   <a data-view="warn" href="#">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
-    <span>Warnings</span></a>
+    <span data-i18n="warn">Warnings</span></a>
   <a data-view="map" href="#">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
-    <span>Map</span></a>
+    <span data-i18n="map">Map</span></a>
 </nav>
+<script src="i18n.js"></script>
 <script src="map-data.js"></script>
 <script src="app.js"></script>
 </body>
