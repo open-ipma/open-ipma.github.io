@@ -9,6 +9,7 @@ const STR = {
     // header, picker
     searchLabel: "Search places", loadingPlaces: "Loading places…", searchN: (n) => `Search ${n} places`, cancel: "Cancel",
     places: "Places", savedPlaces: "Saved places",
+    refreshTitle: "Fetch the latest data from IPMA", fetchedAt: (t) => `Updated ${t}`, refreshing: "Updating…",
     nPlaces: (n) => (n === 1 ? "1 place" : `${n} places`), inArea: (a) => `In ${a}`, inAreas: "In matching areas",
     noMatch: (q, n) => `No forecast place matches “${q}”. IPMA forecasts ${n} places, mostly municipalities and beaches; try the nearest town.`,
     allDistricts: "‹ All districts", towns: "Towns", beaches: "Beaches",
@@ -176,6 +177,7 @@ const STR = {
     region: { 1: "Continente", 2: "Madeira", 3: "Açores" },
     areas: { AOR: "Açores, grupo oriental", ACE: "Açores, grupo central", AOC: "Açores, grupo ocidental",
       MCN: "Madeira, costa norte", MCS: "Madeira, costa sul", MRM: "Madeira, regiões montanhosas" },
+    refreshTitle: "Obter os dados mais recentes do IPMA", fetchedAt: (t) => `Atualizado ${t}`, refreshing: "A atualizar…",
     dataCredit: 'Dados © <a href="https://www.ipma.pt/">IPMA</a>, obtidos em direto de <code>api.ipma.pt</code> (<a href="https://api.ipma.pt/">termos</a>).',
     apiNotes: "Notas da API", docs: "Documentação", source: "Código",
     live: (sha, when) => `Versão ${sha}, publicada a ${when} (hora de Lisboa)`, updated: (when) => `Site atualizado a ${when} (hora de Lisboa)`,

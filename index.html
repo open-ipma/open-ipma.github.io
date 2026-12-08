@@ -29,6 +29,10 @@
     <button id="pick-cancel" type="button" data-i18n="cancel">Cancel</button>
     <div id="picker" class="picker" role="listbox" aria-label="Places" data-i18n-attr="aria-label:places" hidden></div>
   </form>
+  <button id="refresh" class="refresh" type="button" title="Fetch the latest data from IPMA" data-i18n-attr="title:refreshTitle" hidden>
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="fetched" aria-live="polite"></span>
+  </button>
   <div class="lang" role="group" aria-label="Idioma / Language">
     <button type="button" data-lang="pt" lang="pt-PT" title="Português" aria-pressed="false">PT</button><button type="button" data-lang="en" lang="en" title="English" aria-pressed="true">EN</button>
   </div>
