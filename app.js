@@ -1005,33 +1005,109 @@ function renderHours(loc, hours) {
   updateStripNav();
 }
 
+// 3-hour steps per local day, for the expanded day rows: hourly records thinned to IPMA's 3-hour
+// boundaries (they carry the 3-hour rain probability only there), then the 3-hourly records.
+// Unlike pickHourly this keeps today's earlier hours, so today's row shows the whole day.
+function stepsByDay(loc, recs) {
+  const tz = tzOf(loc), hourly = recs.filter((r) => r.idPeriodo === 1), three = recs.filter((r) => r.idPeriodo === 3);
+  const lastHourly = hourly.reduce((m, r) => Math.max(m, +utc(r.dataPrev)), 0);
+  const by = new Map();
+  for (const r of [...hourly, ...three.filter((r) => +utc(r.dataPrev) > lastHourly)]
+    .sort((a, b) => a.dataPrev.localeCompare(b.dataPrev))) {
+    const t = utc(r.dataPrev);
+    if (t.getUTCHours() % 3) continue;
+    const d = ymd(t, tz);
+    if (!by.has(d)) by.set(d, []);
+    by.get(d).push(r);
+  }
+  return by;
+}
+
+let openDay = null; // the expanded day (YYYY-MM-DD) in the 10-day list, kept across re-renders
+
+function dayDetail(loc, r, steps, label) {
+  const tz = tzOf(loc), date = r.dataPrev.slice(0, 10), now = Date.now();
+  const p = num(r.probabilidadePrecipita), uv = num(r.iUv);
+  const s = sunTimes(new Date(date + "T12:00:00Z"), loc.lat, loc.lon), len = (s.set - s.rise) / 60e3;
+  const nums = (k) => steps.map((h) => num(h[k])).filter((v) => v != null);
+  const feels = nums("utci"), speeds = nums("ffVento");
+  const facts = [
+    [T().rainChance, p == null ? "–" : `${Math.round(p)}%`],
+    [T().wind, `${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}`,
+      speeds.length ? T().upTo(Math.round(Math.max(...speeds))) : ""],
+  ];
+  if (uv != null) { const [lvl, cls] = uvLevel(uv); facts.push([T().uvMax, `<span class="pill ${cls}">${nf(uv, 1)}</span> ${lvl}`]); }
+  if (feels.length) facts.push([T().feelsLike, `${Math.round(Math.min(...feels))}° ${T().to} ${Math.round(Math.max(...feels))}°`]);
+  facts.push([T().sun, `↑ ${time(s.rise, tz)} · ↓ ${time(s.set, tz)}`, T().daylight(Math.floor(len / 60), Math.round(len % 60))]);
+  const wet = steps.some((h) => num(h.probabilidadePrecipita) >= 5); // the rain row only when some step has rain
+  const grid = steps.length >= 4 ? `<h3>${T().steps3h}</h3><ol class="steps" style="--n:${steps.length}">${steps.map((h) => {
+    const t = utc(h.dataPrev), hp = num(h.probabilidadePrecipita), past = +t + 10800e3 <= now;
+    return `<li${past ? ' class="past"' : ""}><span class="h">${time(t, tz).slice(0, 2)}h</span>
+      <span class="i" title="${esc(TYPE(h.idTipoTempo))}">${icon(h.idTipoTempo, t, loc)}</span>
+      <span class="t">${round(num(h.tMed))}°</span>
+      ${wet ? `<span class="p">${hp != null && hp >= 5 ? `💧${Math.round(hp)}%` : ""}</span>` : ""}
+      <span class="w">${esc(h.ddVento || "")} ${round(num(h.ffVento))}</span></li>`;
+  }).join("")}</ol>` : `<p class="muted small">${T().dailyOnly}</p>`;
+  return `<p class="day-type"><b>${esc(label)}</b> · ${esc(TYPE(r.idTipoTempo))}</p>
+    <dl class="day-facts">${facts.map(([k, v, sub]) => `<div><dt>${k}</dt><dd>${v}${sub ? `<small>${sub}</small>` : ""}</dd></div>`).join("")}</dl>
+    ${grid}`;
+}
+
 function renderDays(loc, recs) {
   const tz = tzOf(loc);
   const days = recs.filter((r) => r.idPeriodo === 24).sort((a, b) => a.dataPrev.localeCompare(b.dataPrev));
   const today = ymd(new Date(), tz);
   const shown = days.filter((r) => r.dataPrev.slice(0, 10) >= today);
+  const steps = stepsByDay(loc, recs);
   const mins = shown.map((r) => num(r.tMin)).filter((v) => v != null);
   const maxs = shown.map((r) => num(r.tMax)).filter((v) => v != null);
   const lo = Math.min(...mins), hi = Math.max(...maxs), range = Math.max(hi - lo, 1);
+  if (!shown.some((r) => r.dataPrev.slice(0, 10) === openDay)) openDay = null;
   $("#days").innerHTML = shown.map((r, i) => {
     const date = r.dataPrev.slice(0, 10); // a calendar date, not an instant
     const d = new Date(date + "T12:00:00Z");
     const label = i === 0 && date === today ? T().today : wday(d, "UTC");
     const tmin = num(r.tMin), tmax = num(r.tMax), p = num(r.probabilidadePrecipita), uv = num(r.iUv);
     const left = tmin == null ? 0 : ((tmin - lo) / range) * 100, right = tmax == null ? 100 : ((tmax - lo) / range) * 100;
-    return `<li class="day">
-      <div class="d"><b>${esc(label)}</b><span class="muted">${dayMonth(d, "UTC")}</span></div>
-      <div class="i" title="${esc(TYPE(r.idTipoTempo))}">${ICON[r.idTipoTempo] || "·"}</div>
-      <div class="desc">${esc(TYPE(r.idTipoTempo))}
-        <span class="muted small">${p == null ? "" : `💧 ${Math.round(p)}% · `}💨 ${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}${uv == null ? "" : ` · UV ${nf(uv)}`}</span></div>
-      <div class="mob" aria-hidden="true"><span class="rain">${p == null ? "" : `💧${Math.round(p)}%`}</span>
-        <span class="muted">${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}</span></div>
-      <div class="range"><span class="lo">${round(tmin)}°</span>
+    const open = date === openDay;
+    // The summary row is a button (phrasing content only inside, hence spans) that shows or hides the detail below it.
+    return `<li class="day${open ? " open" : ""}"><button type="button" class="day-sum" aria-expanded="${open}" aria-controls="dd-${date}" data-day="${date}">
+      <span class="d"><b>${esc(label)}</b><span class="muted">${dayMonth(d, "UTC")}</span></span>
+      <span class="i" title="${esc(TYPE(r.idTipoTempo))}">${ICON[r.idTipoTempo] || "·"}</span>
+      <span class="desc">${esc(TYPE(r.idTipoTempo))}
+        <span class="muted small">${p == null ? "" : `💧 ${Math.round(p)}% · `}💨 ${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}${uv == null ? "" : ` · UV ${nf(uv)}`}</span></span>
+      <span class="mob" aria-hidden="true"><span class="rain">${p == null ? "" : `💧${Math.round(p)}%`}</span>
+        <span class="muted">${esc(r.ddVento || "")} ${esc(T().windClass[r.idFfxVento] || "")}</span></span>
+      <span class="range"><span class="lo">${round(tmin)}°</span>
         <span class="bar"><span style="left:${left.toFixed(1)}%;right:${(100 - right).toFixed(1)}%"></span></span>
-        <span class="hi">${round(tmax)}°</span></div></li>`;
+        <span class="hi">${round(tmax)}°</span></span>
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="day-more" id="dd-${date}"${open ? "" : " hidden"}>${dayDetail(loc, r, steps.get(date) || [], label)}</div></li>`;
   }).join("");
   show($("#daily"), shown.length > 0);
   return shown;
+}
+
+// One day open at a time; tapping the open day closes it.
+function initDays() {
+  $("#days").addEventListener("click", (e) => {
+    const b = e.target.closest(".day-sum");
+    if (!b) return;
+    const opening = b.getAttribute("aria-expanded") !== "true";
+    for (const o of $("#days").querySelectorAll('.day-sum[aria-expanded="true"]')) {
+      o.setAttribute("aria-expanded", "false");
+      o.parentElement.classList.remove("open");
+      o.nextElementSibling.hidden = true;
+    }
+    openDay = opening ? b.dataset.day : null;
+    if (!opening) return;
+    b.setAttribute("aria-expanded", "true");
+    b.parentElement.classList.add("open");
+    b.nextElementSibling.hidden = false;
+    // Bring the whole detail into view if it opened below the fold.
+    const r = b.parentElement.getBoundingClientRect();
+    if (r.bottom > innerHeight) b.parentElement.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  });
 }
 
 function uvLevel(v) {
@@ -1129,7 +1205,7 @@ async function select(loc, { push = true, v = view } = {}) {
   $("#sub").textContent = T().sub(loc.area, loc.idAreaAviso);
   show($("#place"));
   status("");
-  if (!samePlace) obsFor = fcFor = null;
+  if (!samePlace) { obsFor = fcFor = null; openDay = null; }
   loadWarnings(loc, my); // small file; also feeds the count on the Warnings tab
   if (v === "obs") loadObservations(loc, my);
   else if (v === "map") loadMap(loc, my);
@@ -1333,6 +1409,7 @@ function setLang(l) {
   $("#star").addEventListener("click", toggleFav);
   $("#refresh").addEventListener("click", refresh);
   initStrip();
+  initDays();
   initStations();
   initMap();
   checkAlerts();
