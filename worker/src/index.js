@@ -49,12 +49,14 @@ async function statusReport(env) {
   const log = await one("SELECT v FROM config WHERE k = 'pushlog'");
   const seeded = await one("SELECT v FROM config WHERE k = 'seeded'");
   const lastCheck = await one("SELECT v FROM config WHERE k = 'lastcheck'");
+  const lastError = await one("SELECT v FROM config WHERE k = 'lasterror'");
   return {
     devices: (await one("SELECT COUNT(*) AS n FROM subs")).n,
     queued: (await one("SELECT COUNT(*) AS n FROM outbox")).n,
     announced: (await one("SELECT COUNT(*) AS n FROM sent")).n,
     seeded: seeded.v ? new Date(Number(seeded.v)).toISOString() : null,
     lastCheck: lastCheck.v ? JSON.parse(lastCheck.v) : null,
+    lastError: lastError.v ? JSON.parse(lastError.v) : null,
     pushes: log.v ? JSON.parse(log.v) : [],
   };
 }
@@ -144,7 +146,12 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    await check(env);
+    // A failed IPMA check is recorded for /status and doesn't stop queued pushes from going out.
+    try { await check(env); } catch (e) {
+      console.error(e);
+      await env.DB.prepare("INSERT INTO config (k, v) VALUES ('lasterror', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+        .bind(JSON.stringify({ at: new Date().toISOString(), error: String(e && e.message || e).slice(0, 300) })).run();
+    }
     await drain(env);
   },
 };
@@ -155,7 +162,7 @@ export default {
 // but a yellow raised to orange does.
 async function check(env, now = Date.now()) {
   const r = await fetch(env.WARNINGS_URL || WARNINGS_URL, { headers: { "User-Agent": "open-ipma-alerts (+https://github.com/open-ipma/open-ipma.github.io)" } });
-  if (!r.ok) throw new Error(`IPMA warnings: HTTP ${r.status}`);
+  if (!r.ok) throw new Error(`IPMA warnings: HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 150)}`);
   const raw = await r.json();
   const active = (raw.data || raw)
     .filter((w) => RANK[w.awarenessLevelID] && w.idAreaAviso in AREAS)
