@@ -508,6 +508,19 @@ const AL = { busy: false, msg: "" };
 const alertState = () => store.get(LS.alerts, { areas: {}, min: 1, endpoint: "" });
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+// ---------- no zoom in the Home Screen app ----------
+// In a browser tab people can still zoom. Launched from the Home Screen the page should feel like an app,
+// so pinch and double-tap zoom are off there. iOS ignores user-scalable=no, so pinches are also cancelled
+// through its gesture events and two-finger touchmoves; one-finger scrolling and swiping are untouched.
+if (standalone()) {
+  document.documentElement.classList.add("app-mode");
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.content += ", maximum-scale=1, user-scalable=no";
+  const stop = (e) => e.preventDefault();
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+}
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 async function pushCall(path, body) {
