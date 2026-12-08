@@ -1,0 +1,14 @@
+{
+  "name": "open-ipma-alerts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "test": "node --test test/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0",
+    "http_ece": "^1.2.0"
+  }
+}

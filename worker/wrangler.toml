@@ -1,0 +1,21 @@
+name = "open-ipma-alerts"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APP_URL = "https://open-ipma.github.io/"
+ALLOWED_ORIGINS = "https://open-ipma.github.io,http://localhost:8000"
+VAPID_SUBJECT = "https://open-ipma.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "open-ipma-alerts"
+# Filled in by the deploy workflow (it creates the database on the first run).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true

@@ -4,7 +4,10 @@
 
 const API = "https://api.ipma.pt/";
 const DEFAULT_ID = 1110600; // Lisboa
-const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn", recent: "oi.recent" };
+const LS = { locs: "oi.locs.v1", favs: "oi.favs", last: "oi.last", stn: "oi.stn", recent: "oi.recent", alerts: "oi.alerts" };
+// The push alerts service (worker/ in this repo, on Cloudflare). Empty hides the Alerts card.
+// localStorage "oi.pushApi" overrides it, for testing against a local `wrangler dev`.
+const PUSH_API = (() => { try { return localStorage.getItem("oi.pushApi"); } catch { return null; } })() || "";
 
 // Weather type names (idTipoTempo / idWeatherType) are in i18n.js, from open-data/weather-type-classe.json.
 const TYPE = (code) => T().types[code] || "";
@@ -460,6 +463,7 @@ function renderWarnings(loc) {
   const issued = all.reduce((m, w) => (w.reportDate && w.reportDate > m ? w.reportDate : m), "");
   $("#warn-issued").textContent = T().warnIssued(issued ? stamp(utc(issued), tz) : "");
   show($("#warn-here")); show($("#warn-all"));
+  renderAlerts(loc);
 }
 
 function loadWarnings(loc, my) {
@@ -473,6 +477,110 @@ function loadWarnings(loc, my) {
     if (my !== seq) return;
     if (view === "warn") status(T().warnFail(e.message));
   });
+}
+
+// ---------- push alerts ----------
+// A device turns alerts on per warning area. The list lives here (oi.alerts) and is sent whole to the push
+// service, which keeps one row per device: {areas: {"LSB": <place to open>}, minLevel, lang}.
+const AL = { busy: false, msg: "" };
+const alertState = () => store.get(LS.alerts, { areas: {}, min: 1, endpoint: "" });
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+async function pushCall(path, body) {
+  const r = await fetch(PUSH_API.replace(/\/$/, "") + path, {
+    method: body ? "POST" : "GET", headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+const b64uBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+async function pushSubscription(create) {
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub || !create) return sub;
+  const { publicKey } = await pushCall("/vapid");
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(publicKey) });
+}
+
+// Sends this device's areas to the push service (or removes the device when none are left).
+async function syncAlerts(st, { create = false } = {}) {
+  if (!Object.keys(st.areas).length) {
+    const sub = await pushSubscription(false);
+    if (sub) { await pushCall("/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+    st.endpoint = "";
+  } else {
+    const sub = await pushSubscription(create);
+    if (!sub) throw new Error("no subscription");
+    await pushCall("/subscribe", { subscription: sub.toJSON(), areas: st.areas, minLevel: st.min, lang: LANG });
+    st.endpoint = sub.endpoint;
+  }
+  store.set(LS.alerts, st);
+}
+
+async function toggleAlerts(loc) {
+  const st = alertState(), area = loc.idAreaAviso, on = !(area in st.areas);
+  AL.busy = true; AL.msg = ""; renderAlerts(loc);
+  try {
+    if (on) {
+      // iOS only asks from a tap, so this must come before any other await.
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") throw new Error(perm === "denied" ? "denied" : "dismissed");
+      st.areas[area] = loc.globalIdLocal;
+    } else delete st.areas[area];
+    await syncAlerts(st, { create: on });
+  } catch (e) {
+    AL.msg = e.message === "denied" ? T().alBlocked : e.message === "dismissed" ? "" : T().alFail(e.message);
+  }
+  AL.busy = false; renderAlerts(loc);
+}
+
+async function setAlertLevel(loc, min) {
+  const st = alertState();
+  if (st.min === min) return;
+  st.min = min; AL.busy = true; AL.msg = ""; renderAlerts(loc);
+  try { await syncAlerts(st); } catch (e) { AL.msg = T().alFail(e.message); }
+  AL.busy = false; renderAlerts(loc);
+}
+
+function renderAlerts(loc) {
+  const box = $("#warn-alerts");
+  if (!PUSH_API) return show(box, false);
+  const st = alertState(), area = loc.idAreaAviso, on = area in st.areas;
+  const others = Object.keys(st.areas).filter((a) => a !== area);
+  let note = "", can = true;
+  if (!pushSupported()) {
+    can = false;
+    note = isIOS() && !standalone() ? T().alHomeScreen : T().alNoSupport;
+  } else if (Notification.permission === "denied") {
+    can = on; note = T().alBlocked;
+  }
+  const t = T();
+  box.innerHTML = `<div class="al-head">
+      <div><h2><span aria-hidden="true">🔔</span> ${t.alTitle}</h2>
+        <p class="small muted" id="al-desc">${t.alDesc(esc(areaTitle(area)))}</p></div>
+      <button type="button" id="al-switch" class="switch" role="switch" aria-checked="${on}" aria-describedby="al-desc"
+        aria-label="${esc(t.alTitle)}" ${can && !AL.busy ? "" : "disabled"}><span></span></button>
+    </div>
+    ${on ? `<div class="seg al-level" role="radiogroup" aria-label="${esc(t.alLevel)}">${[1, 2, 3].map((l) =>
+      `<button type="button" role="radio" aria-checked="${st.min === l}" aria-selected="${st.min === l}" data-min="${l}" ${AL.busy ? "disabled" : ""}>${t.alLevels[l]}</button>`).join("")}</div>` : ""}
+    ${others.length ? `<p class="small muted">${t.alAlso(others.map((a) => esc(areaTitle(a))).join(", "))}</p>` : ""}
+    ${note || AL.msg ? `<p class="small al-note">${AL.msg || note}</p>` : ""}`;
+  $("#al-switch").addEventListener("click", () => toggleAlerts(loc));
+  for (const b of box.querySelectorAll("[data-min]")) b.addEventListener("click", () => setAlertLevel(loc, Number(b.dataset.min)));
+  show(box);
+}
+
+// On start: if the browser replaced or dropped this device's push subscription, send the new one.
+async function checkAlerts() {
+  const st = alertState();
+  if (!PUSH_API || !Object.keys(st.areas).length || !pushSupported() || Notification.permission !== "granted") return;
+  try {
+    const sub = await pushSubscription(true);
+    if (sub.endpoint !== st.endpoint) await syncAlerts(st);
+  } catch { /* try again next time */ }
 }
 
 function pickHourly(recs) {
@@ -1137,6 +1245,9 @@ function setLang(l) {
   $("#loc").placeholder = T().searchN(LOCS.length);
   renderFavs();
   if (PK.open) renderPicker();
+  // Notifications are written in the device's language, so tell the push service.
+  const st = alertState();
+  if (PUSH_API && Object.keys(st.areas).length && pushSupported() && Notification.permission === "granted") syncAlerts(st).catch(() => {});
   // Re-render the open view from the data already loaded (memoised, so no new requests).
   if (current) { fcFor = obsFor = null; select(current, { push: false }); }
 }
@@ -1157,6 +1268,7 @@ function setLang(l) {
   initStrip();
   initStations();
   initMap();
+  checkAlerts();
   addEventListener("hashchange", () => {
     const { loc, v } = fromHash();
     if (loc && (loc !== current || v !== view)) select(loc, { push: false, v });
