@@ -2,6 +2,7 @@
 //
 // - POST /subscribe   {subscription, areas: {"LSB": 1110600}, minLevel, lang}  saves a device and sends a confirmation.
 // - POST /unsubscribe {endpoint}                                               forgets a device.
+// - GET  /status                                                               counts and the last push results.
 // - GET  /vapid                                                                the public key for pushManager.subscribe().
 // - Cron (every 5 minutes): reads IPMA's warnings, finds the ones not announced yet and queues a push per device
 //   and warning area; then sends queued pushes in batches.
@@ -34,7 +35,29 @@ async function vapid(env) {
   await env.DB.prepare("INSERT OR IGNORE INTO config (k, v) VALUES ('vapid', ?)").bind(JSON.stringify(privateJwk)).run();
   return JSON.parse((await env.DB.prepare("SELECT v FROM config WHERE k = 'vapid'").first()).v);
 }
-const pushOpts = async (env, topic) => ({ jwk: await vapid(env), subject: env.VAPID_SUBJECT || "https://open-ipma.github.io", topic });
+const pushOpts = async (env, topic) => ({ jwk: await vapid(env), subject: env.VAPID_SUBJECT || "https://open-ipma.github.io", topic, onResult: logPush(env) });
+
+// The last 20 push results (push service host, status, error text), for GET /status. No endpoints or keys.
+const logPush = (env) => async (status, error, host) => {
+  const row = await env.DB.prepare("SELECT v FROM config WHERE k = 'pushlog'").first();
+  const log = [{ at: new Date().toISOString(), host, status, error }, ...(row ? JSON.parse(row.v) : [])].slice(0, 20);
+  await env.DB.prepare("INSERT INTO config (k, v) VALUES ('pushlog', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(log)).run();
+};
+
+async function statusReport(env) {
+  const one = async (sql) => (await env.DB.prepare(sql).first()) || {};
+  const log = await one("SELECT v FROM config WHERE k = 'pushlog'");
+  const seeded = await one("SELECT v FROM config WHERE k = 'seeded'");
+  const lastCheck = await one("SELECT v FROM config WHERE k = 'lastcheck'");
+  return {
+    devices: (await one("SELECT COUNT(*) AS n FROM subs")).n,
+    queued: (await one("SELECT COUNT(*) AS n FROM outbox")).n,
+    announced: (await one("SELECT COUNT(*) AS n FROM sent")).n,
+    seeded: seeded.v ? new Date(Number(seeded.v)).toISOString() : null,
+    lastCheck: lastCheck.v ? JSON.parse(lastCheck.v) : null,
+    pushes: log.v ? JSON.parse(log.v) : [],
+  };
+}
 
 // ---------- HTTP ----------
 function validSub(body, env) {
@@ -98,6 +121,7 @@ export default {
     const url = new URL(req.url), h = cors(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     try {
+      if (req.method === "GET" && url.pathname === "/status") return json(await statusReport(env), 200, h);
       if (req.method === "GET" && url.pathname === "/vapid") return json({ publicKey: vapidPublicKey(await vapid(env)) }, 200, h);
       if (req.method === "POST" && url.pathname === "/subscribe") {
         const r = await subscribe(req, env);
@@ -164,6 +188,8 @@ async function check(env, now = Date.now()) {
       }
     }
   }
+  stmts.push(env.DB.prepare("INSERT INTO config (k, v) VALUES ('lastcheck', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+    .bind(JSON.stringify({ at: new Date(now).toISOString(), active: active.length, new: fresh.length })));
   await env.DB.batch(stmts);
   console.log(`warnings: ${active.length} active, ${fresh.length} new${seeded ? "" : " (first run: recorded, not announced)"}`);
 }
@@ -172,10 +198,10 @@ async function drain(env, now = Date.now()) {
   await env.DB.prepare("DELETE FROM outbox WHERE created < ? OR tries >= 3").bind(now - DAY / 2).run();
   const rows = (await env.DB.prepare(`SELECT o.id, o.endpoint, o.payload, o.topic, s.p256dh, s.auth FROM outbox o
     JOIN subs s ON s.endpoint = o.endpoint ORDER BY o.id LIMIT ?`).bind(BATCH).all()).results;
-  const jwk = await vapid(env), subject = env.VAPID_SUBJECT || "https://open-ipma.github.io";
+  const jwk = await vapid(env), subject = env.VAPID_SUBJECT || "https://open-ipma.github.io", onResult = logPush(env);
   let ok = 0, gone = 0, failed = 0;
   await Promise.all(rows.map(async (r) => {
-    const status = await sendPush(r, JSON.parse(r.payload), { jwk, subject, topic: r.topic }).catch(() => 0);
+    const status = await sendPush(r, JSON.parse(r.payload), { jwk, subject, topic: r.topic, onResult }).catch(() => 0);
     if (status >= 200 && status < 300) { ok++; await env.DB.prepare("DELETE FROM outbox WHERE id = ?").bind(r.id).run(); }
     else if (status === 404 || status === 410) { gone++; await drop(env, r.endpoint); }
     else { failed++; console.warn(`push ${status} for ${new URL(r.endpoint).host}`); await env.DB.prepare("UPDATE outbox SET tries = tries + 1 WHERE id = ?").bind(r.id).run(); }

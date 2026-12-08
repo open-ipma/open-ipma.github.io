@@ -64,7 +64,7 @@ export async function encrypt(payload, p256dh, auth) {
 }
 
 // Sends one push. Returns the push service's status: 201 is delivered, 404/410 mean the subscription is gone.
-export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, urgency = "high", topic }) {
+export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, urgency = "high", topic, onResult }) {
   const body = await encrypt(JSON.stringify(payload), sub.p256dh, sub.auth);
   const headers = {
     "Content-Type": "application/octet-stream", "Content-Encoding": "aes128gcm",
@@ -72,5 +72,6 @@ export async function sendPush(sub, payload, { jwk, subject, ttl = 12 * 3600, ur
   };
   if (topic) headers.Topic = topic; // a newer push with the same topic replaces an undelivered one
   const r = await fetch(sub.endpoint, { method: "POST", headers, body });
+  if (onResult) await onResult(r.status, r.ok ? "" : (await r.text().catch(() => "")).slice(0, 200), new URL(sub.endpoint).host);
   return r.status;
 }
