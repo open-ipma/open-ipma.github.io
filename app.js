@@ -31,7 +31,12 @@ const status = (t) => { $("#status").textContent = t; show($("#status"), !!t); }
 // While the refresh button is working, requests use cache "reload": the browser skips its HTTP cache,
 // and sw.js goes to the network too (and keeps the fresh copy for offline use). `net` counts the
 // requests in flight, so the button knows when everything it started has arrived.
-const net = { busy: 0, reload: false, idle: [] };
+const net = { busy: 0, reload: false, idle: [], failed: 0 };
+// When the data on screen came from IPMA, by file: {t, saved}. sw.js marks a response it answered from its
+// saved copy (offline, or the network too slow) with x-oi-cached: <when that copy was fetched, or 0>.
+// Place and station lists are left out: they change rarely and are kept for a day or more.
+const got = new Map();
+const forget = () => { memo.clear(); got.clear(); };
 async function getJSON(path, { timeout = 20000, tries = 2 } = {}) {
   net.busy++;
   try {
@@ -42,9 +47,15 @@ async function getJSON(path, { timeout = 20000, tries = 2 } = {}) {
         const r = await fetch(API + path, { signal: ctl.signal, cache: net.reload ? "reload" : "default" });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = await r.json();
-        fetchedAt(Date.now());
+        const saved = r.headers.get("x-oi-cached");
+        if (!/(locations|stations)\.json$/.test(path)) {
+          got.set(path, { saved: saved != null, t: saved == null ? Date.now() : Number(saved) || Date.parse(r.headers.get("last-modified")) || 0 });
+        }
+        if (saved == null) loadedAt = Date.now();
+        fetchedAt();
         return data;
       } catch (e) {
+        if (i >= tries && net.reload) net.failed++;
         if (i >= tries) throw e.name === "AbortError" ? new Error("timed out") : e;
         await new Promise((res) => setTimeout(res, 800));
       } finally { clearTimeout(timer); }
@@ -1187,12 +1198,19 @@ function locate({ progress, done, fail }) {
 // ---------- refresh ----------
 // Home Screen apps have no reload button, so the header has one: it refetches everything the open
 // view shows, past every cache, and says when the data last came from IPMA.
-function fetchedAt(t) {
-  if (t) loadedAt = t;
+// The label shows when the oldest data on screen was fetched, and says so when that data is a saved copy.
+let refreshFailed = false;
+function fetchedAt() {
   const b = $("#refresh");
   if (!b || b.classList.contains("busy")) return;
-  show(b, !!loadedAt);
-  $("#fetched").textContent = loadedAt ? T().fetchedAt(new Date(loadedAt).toLocaleTimeString(T().locale, { hour: "2-digit", minute: "2-digit" })) : "";
+  const v = [...got.values()];
+  show(b, v.length > 0 || refreshFailed);
+  const saved = v.some((x) => x.saved), t = v.length ? Math.min(...v.map((x) => x.t)) : 0;
+  const d = t && new Date(t), today = d && d.toDateString() === new Date().toDateString();
+  const when = d ? d.toLocaleString(T().locale, today ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  $("#fetched").textContent = refreshFailed ? T().notUpdated(when) : saved ? T().fetchedSaved(when) : T().fetchedAt(when);
+  b.classList.toggle("stale", refreshFailed || saved);
+  b.title = refreshFailed || saved ? T().staleTitle(when) : T().refreshTitle;
 }
 
 async function refresh() {
@@ -1204,14 +1222,19 @@ async function refresh() {
   const started = Date.now();
   const idle = new Promise((res) => net.idle.push(res));
   net.reload = true;
+  net.failed = 0;
+  refreshFailed = false;
   fcFor = obsFor = WARN = null;
-  memo.clear();
+  const before = new Map(got);
+  forget();
   select(current, { push: false });
   if (!net.busy) { net.reload = false; net.idle.splice(0).forEach((f) => f()); } // nothing to fetch
   await idle;
   await new Promise((res) => setTimeout(res, Math.max(0, 700 - (Date.now() - started)))); // let the spin be seen
   b.classList.remove("busy");
   b.removeAttribute("aria-busy");
+  refreshFailed = net.failed > 0;
+  if (!got.size) for (const [k, x] of before) got.set(k, x); // nothing arrived: the old data is still on screen
   fetchedAt();
 }
 
@@ -1271,7 +1294,7 @@ function fromHash() {
 // sw.js caches the app and the last IPMA responses, so an installed app opens without a connection.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 function showOffline() { $("#offline").hidden = navigator.onLine; }
-addEventListener("online", () => { showOffline(); if (current) { fcFor = obsFor = WARN = null; memo.clear(); select(current, { push: false }); } });
+addEventListener("online", () => { showOffline(); if (current) { fcFor = obsFor = WARN = null; refreshFailed = false; forget(); select(current, { push: false }); } });
 addEventListener("offline", showOffline);
 
 // ---------- language ----------
@@ -1319,7 +1342,7 @@ function setLang(l) {
   });
   // Refresh when the tab comes back after a while (IPMA updates hourly at most).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = WARN = null; memo.clear(); select(current, { push: false }); }
+    if (document.visibilityState === "visible" && current && Date.now() - loadedAt > 30 * 60e3) { fcFor = obsFor = WARN = null; refreshFailed = false; forget(); select(current, { push: false }); }
   });
   const start = fromHash();
   select(start.loc || byId.get(store.get(LS.last)) || byId.get(DEFAULT_ID) || LOCS[0], { v: start.v });
