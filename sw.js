@@ -2,7 +2,9 @@
 // - The app's own files: network first (always revalidated, so a deploy shows up on the next open),
 //   falling back to the last copy when offline or when the network takes more than 4 s.
 // - IPMA API data: network first, falling back to the last response, so the last forecast opens offline.
-// Requests with an explicit cache mode (the footer's version check) pass straight through.
+// - IPMA API data asked for with cache "reload" (the refresh button): network only, and the
+//   response replaces the saved copy.
+// Other requests with an explicit cache mode (the footer's version check) pass straight through.
 const SHELL = "shell-v2", DATA = "data-v1";
 const FILES = ["./", "index.html", "style.css", "app.js", "i18n.js", "map-data.js", "manifest.webmanifest",
   "favicon.ico", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
@@ -34,7 +36,15 @@ async function networkFirst(req, cacheName, wait, key = req) {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || req.cache !== "default") return;
+  if (req.method !== "GET") return;
+  if (url.hostname === "api.ipma.pt" && req.cache === "reload") {
+    e.respondWith(fetch(req).then((r) => {
+      if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(DATA).then((c) => c.put(req.url, copy))); }
+      return r;
+    }));
+    return;
+  }
+  if (req.cache !== "default") return;
   if (url.origin === location.origin) {
     // Page navigations (any #hash, or ?query) all use the one cached index.html.
     const key = req.mode === "navigate" ? "./" : req;

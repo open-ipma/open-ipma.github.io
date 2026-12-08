@@ -28,18 +28,29 @@ const round = (v) => (v == null ? "–" : Math.round(v));
 const show = (el, on = true) => { el.hidden = !on; };
 const status = (t) => { $("#status").textContent = t; show($("#status"), !!t); };
 
+// While the refresh button is working, requests use cache "reload": the browser skips its HTTP cache,
+// and sw.js goes to the network too (and keeps the fresh copy for offline use). `net` counts the
+// requests in flight, so the button knows when everything it started has arrived.
+const net = { busy: 0, reload: false, idle: [] };
 async function getJSON(path, { timeout = 20000, tries = 2 } = {}) {
-  for (let i = 1; ; i++) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeout);
-    try {
-      const r = await fetch(API + path, { signal: ctl.signal });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
-    } catch (e) {
-      if (i >= tries) throw e.name === "AbortError" ? new Error("timed out") : e;
-      await new Promise((res) => setTimeout(res, 800));
-    } finally { clearTimeout(timer); }
+  net.busy++;
+  try {
+    for (let i = 1; ; i++) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), timeout);
+      try {
+        const r = await fetch(API + path, { signal: ctl.signal, cache: net.reload ? "reload" : "default" });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const data = await r.json();
+        fetchedAt(Date.now());
+        return data;
+      } catch (e) {
+        if (i >= tries) throw e.name === "AbortError" ? new Error("timed out") : e;
+        await new Promise((res) => setTimeout(res, 800));
+      } finally { clearTimeout(timer); }
+    }
+  } finally {
+    if (--net.busy === 0) { net.reload = false; net.idle.splice(0).forEach((f) => f()); }
   }
 }
 
@@ -1173,6 +1184,37 @@ function locate({ progress, done, fail }) {
     { timeout: 15000, maximumAge: 10 * 60e3 });
 }
 
+// ---------- refresh ----------
+// Home Screen apps have no reload button, so the header has one: it refetches everything the open
+// view shows, past every cache, and says when the data last came from IPMA.
+function fetchedAt(t) {
+  if (t) loadedAt = t;
+  const b = $("#refresh");
+  if (!b || b.classList.contains("busy")) return;
+  show(b, !!loadedAt);
+  $("#fetched").textContent = loadedAt ? T().fetchedAt(new Date(loadedAt).toLocaleTimeString(T().locale, { hour: "2-digit", minute: "2-digit" })) : "";
+}
+
+async function refresh() {
+  const b = $("#refresh");
+  if (!current || b.classList.contains("busy")) return;
+  b.classList.add("busy");
+  b.setAttribute("aria-busy", "true");
+  $("#fetched").textContent = T().refreshing;
+  const started = Date.now();
+  const idle = new Promise((res) => net.idle.push(res));
+  net.reload = true;
+  fcFor = obsFor = WARN = null;
+  memo.clear();
+  select(current, { push: false });
+  if (!net.busy) { net.reload = false; net.idle.splice(0).forEach((f) => f()); } // nothing to fetch
+  await idle;
+  await new Promise((res) => setTimeout(res, Math.max(0, 700 - (Date.now() - started)))); // let the spin be seen
+  b.classList.remove("busy");
+  b.removeAttribute("aria-busy");
+  fetchedAt();
+}
+
 // ---------- deployed version ----------
 // Shows which commit GitHub Pages last deployed (from the public Actions API), and
 // offers a reload when the server has newer files than the copy this tab loaded.
@@ -1240,6 +1282,7 @@ function setLang(l) {
   applyStatic();
   showOffline();
   showVersion();
+  fetchedAt();
   if (!LOCS.length) return;
   relabel();
   $("#loc").placeholder = T().searchN(LOCS.length);
@@ -1265,6 +1308,7 @@ function setLang(l) {
   }
   initPicker();
   $("#star").addEventListener("click", toggleFav);
+  $("#refresh").addEventListener("click", refresh);
   initStrip();
   initStations();
   initMap();

@@ -337,3 +337,20 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
   #pick { order:3; flex-basis:100%; }
   body.picking .lang { display:none; }
 }
+
+/* Refresh: a quiet "↻ Updated 11:42" button left of the language switch. The arrow spins while loading. */
+.refresh { display:flex; flex:none; align-items:center; gap:.3rem; margin-left:auto; margin-right:-.4rem; padding:.2rem .45rem;
+  border:0; border-radius:999px; background:none; color:var(--muted); font:inherit; font-size:.75rem; font-weight:600; white-space:nowrap;
+  cursor:pointer; -webkit-tap-highlight-color:transparent; }
+@media (hover:hover) { .refresh:hover { color:var(--fg); background:var(--bg); } }
+.refresh svg { flex:none; }
+.refresh.busy { cursor:progress; }
+.refresh.busy svg { animation:spin .8s linear infinite; }
+.refresh:not([hidden]) + .lang { margin-left:0; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refresh.busy svg { animation:pulse 1s ease-in-out infinite alternate; } }
+@keyframes pulse { to { opacity:.3; } }
+@media (max-width: 560px) {
+  .refresh { order:2; }
+  body.picking .refresh { display:none; }
+}
