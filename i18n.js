@@ -9,6 +9,7 @@ const STR = {
     // header, picker
     searchLabel: "Search places", loadingPlaces: "Loading places…", searchN: (n) => `Search ${n} places`, cancel: "Cancel",
     places: "Places", savedPlaces: "Saved places",
+    themeNames: { auto: "Auto (follows your device)", light: "Light", dark: "Dark" }, themeLabel: (n) => `Theme: ${n}. Tap to change.`,
     refreshTitle: "Fetch the latest data from IPMA", fetchedAt: (t) => `Updated ${t}`, refreshing: "Updating…",
     fetchedSaved: (t) => (t ? `Offline · ${t}` : "Offline"), notUpdated: () => "Couldn't update",
     staleTitle: (t) => `Couldn't reach IPMA. Showing data saved on this device${t ? ` (fetched ${t})` : ""}. Tap to try again.`,
@@ -183,6 +184,7 @@ const STR = {
     region: { 1: "Continente", 2: "Madeira", 3: "Açores" },
     areas: { AOR: "Açores, grupo oriental", ACE: "Açores, grupo central", AOC: "Açores, grupo ocidental",
       MCN: "Madeira, costa norte", MCS: "Madeira, costa sul", MRM: "Madeira, regiões montanhosas" },
+    themeNames: { auto: "Automático (segue o dispositivo)", light: "Claro", dark: "Escuro" }, themeLabel: (n) => `Tema: ${n}. Toque para mudar.`,
     refreshTitle: "Obter os dados mais recentes do IPMA", fetchedAt: (t) => `Atualizado ${t}`, refreshing: "A atualizar…",
     fetchedSaved: (t) => (t ? `Sem ligação · ${t}` : "Sem ligação"), notUpdated: () => "Falha ao atualizar",
     staleTitle: (t) => `Não foi possível contactar o IPMA. A mostrar dados guardados neste dispositivo${t ? ` (obtidos ${t})` : ""}. Toque para tentar de novo.`,

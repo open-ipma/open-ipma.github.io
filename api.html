@@ -9,6 +9,17 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="api.css">
+<meta name="color-scheme" content="light dark">
+<script>
+// Same theme choice as the app (localStorage "oi.theme": "light", "dark" or missing for Auto).
+(function () {
+  var m = matchMedia("(prefers-color-scheme: dark)"), p = null;
+  try { p = localStorage.getItem("oi.theme"); } catch (e) { /* private mode */ }
+  document.documentElement.setAttribute("data-theme", p === "light" || p === "dark" ? p : (m.matches ? "dark" : "light"));
+  if (p !== "light" && p !== "dark" && m.addEventListener) m.addEventListener("change", function () { document.documentElement.setAttribute("data-theme", m.matches ? "dark" : "light"); });
+})();
+</script>
+
 </head>
 <body>
 <header>
