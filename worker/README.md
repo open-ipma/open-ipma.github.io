@@ -12,7 +12,7 @@ A small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that sen
 
 On iPhone and iPad, Web Push works only in the app added to the Home Screen (iOS 16.4 or later), and the permission prompt appears when the switch is tapped.
 
-**Endpoints**: `GET /vapid` (public key), `POST /subscribe`, `POST /unsubscribe` (`{endpoint}`).
+**Endpoints**: `GET /vapid` (public key), `GET /status` (counts, last IPMA check, last 20 push results), `POST /subscribe`, `POST /unsubscribe` (`{endpoint}`).
 
 ## Deploying
 
