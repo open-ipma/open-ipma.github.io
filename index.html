@@ -16,10 +16,14 @@
 <header class="top">
   <a class="brand" href="./">⛅ Open IPMA</a>
   <form id="pick" autocomplete="off" role="search">
-    <label class="sr" for="loc">Location</label>
-    <input id="loc" list="locs" type="search" placeholder="Loading places…" disabled>
-    <datalist id="locs"></datalist>
-    <button id="geo" type="button" title="Use my location" aria-label="Use my location">📍</button>
+    <div class="field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <label class="sr" for="loc">Search places</label>
+      <input id="loc" type="search" role="combobox" aria-expanded="false" aria-controls="picker" aria-autocomplete="list"
+        placeholder="Loading places…" enterkeyhint="go" spellcheck="false" autocapitalize="off" disabled>
+    </div>
+    <button id="pick-cancel" type="button">Cancel</button>
+    <div id="picker" class="picker" role="listbox" aria-label="Places" hidden></div>
   </form>
 </header>
 
