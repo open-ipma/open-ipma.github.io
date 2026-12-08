@@ -1,4 +1,4 @@
-// Service worker: lets the app install and open offline.
+// Service worker: lets the app install and open offline, and shows push alerts.
 // - The app's own files: network first (always revalidated, so a deploy shows up on the next open),
 //   falling back to the last copy when offline or when the network takes more than 4 s.
 // - IPMA API data: network first, falling back to the last response, so the last forecast opens offline.
@@ -42,4 +42,22 @@ self.addEventListener("fetch", (e) => {
   } else if (url.hostname === "api.ipma.pt") {
     e.respondWith(networkFirst(req, DATA, 8000));
   }
+});
+
+// Push alerts for weather warnings (worker/ in this repo sends them). Every push must show a notification:
+// iOS stops delivering to apps that receive pushes silently.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Open IPMA", {
+    body: d.body || "", tag: d.tag, renotify: !!d.tag, icon: "icons/icon-192.png", data: { url: d.url || "./" },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((c) => c.url.startsWith(self.registration.scope));
+    return c ? c.focus().then((c) => c.navigate(url)) : self.clients.openWindow(url);
+  }));
 });
