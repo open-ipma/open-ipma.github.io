@@ -308,3 +308,9 @@ footer { margin-top:2rem; padding-bottom:2rem; color:var(--muted); font-size:.85
   .big-icon { font-size:3rem; }
   .big-temp { font-size:2.6rem; }
 }
+
+/* Launched from the Home Screen: lift the tab bar a little off the home indicator. */
+@media (max-width: 560px) and (display-mode: standalone) {
+  body { padding-bottom:calc(4.8rem + env(safe-area-inset-bottom)); }
+  .tabbar { padding-bottom:calc(.95rem + env(safe-area-inset-bottom)); }
+}
